@@ -1,4 +1,4 @@
-const CACHE = 'uangku-v2';
+const CACHE = 'uangku-v3';
 const ASSETS = ['./', 'index.html', 'app.css', 'app.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'apple-touch-icon.png',
   'inter-400.woff2', 'inter-500.woff2', 'inter-600.woff2', 'inter-700.woff2'];
