@@ -2,6 +2,7 @@
 /* Uangku: pencatat keuangan pribadi. Semua data tersimpan di localStorage perangkat ini. */
 
 const KEY = 'uangku_v1';
+const APP_VERSION = '1.1';
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -158,8 +159,8 @@ function pstats(i) {
     if (t.t === 'out' && t.w !== 'tab') { spent += t.amt; byCat[t.cat] = (byCat[t.cat] || 0) + t.amt; }
     if (t.t === 'out' && t.w === 'tab') tabSpent += t.amt;
     if (t.t === 'in' && t.cat !== '_init') income += t.amt;
-    if (t.t === 'move' && t.w === 'tab' && t.to !== 'tab') fromTab += t.amt;
-    if (t.t === 'move' && t.to === 'tab' && t.w !== 'tab') toTab += t.amt;
+    if (t.t === 'move' && t.w === 'tab' && t.to !== 'tab' && t.sys !== 'realloc') fromTab += t.amt;
+    if (t.t === 'move' && t.to === 'tab' && t.w !== 'tab' && t.sys !== 'realloc') toTab += t.amt;
   }
   const budget = r.jatah + fromTab;
   return { r, L, spent, fromTab, income, toTab, tabSpent, byCat, budget, sisa: budget - spent };
@@ -212,7 +213,7 @@ function txRow(t) {
   let icon, name, sub, amt, cls, color;
   if (t.t === 'move') {
     icon = 'swap'; cls = 'mv'; color = '#5b6b82'; amt = rp(t.amt);
-    name = t.sys === 'sweep' ? 'Kelebihan ke tabungan' : t.to === 'tab' ? 'Nabung' : t.w === 'tab' ? 'Ambil tabungan' : t.w === 'bank' && t.to === 'cash' ? 'Tarik tunai' : 'Setor tunai';
+    name = t.sys === 'sweep' ? 'Kelebihan ke tabungan' : t.sys === 'realloc' ? 'Atur ulang bagian tabungan' : t.to === 'tab' ? 'Nabung' : t.w === 'tab' ? 'Ambil tabungan' : t.w === 'bank' && t.to === 'cash' ? 'Tarik tunai' : 'Setor tunai';
     sub = `${WAL[t.w]} → ${WAL[t.to]}${t.note ? ' · ' + esc(t.note) : ''}`;
   } else {
     const c = catOf(t.t, t.cat); icon = c.icon; name = esc(c.name); color = c.color; cls = t.t;
@@ -244,22 +245,34 @@ function vSetup() {
   <h1>Halo! 👋</h1>
   <p class="lead">Isi sekali ini aja, habis itu tinggal pilih-pilih. Semua angka bisa diubah nanti.</p>
   <div class="card glass">
-    <h2>Uang kamu sekarang</h2>
-    <label class="fl">Cash yang dipegang</label>${moneyInput('suCash')}
-    <label class="fl">Saldo bank <small>(di luar tabungan)</small></label>${moneyInput('suBank')}
-    <label class="fl">Tabungan <small>(bagian rekening yang kamu anggap tabungan)</small></label>${moneyInput('suTab')}
+    <h2>1. Uang kamu sekarang</h2>
+    <label class="fl">Uang tunai di dompet</label>${moneyInput('suCash', '', 'contoh: Rp150.000')}
+    <label class="fl">Saldo rekening bank <small>(angka yang muncul di m-banking)</small></label>${moneyInput('suRek', '', 'contoh: Rp5.000.000')}
+    <label class="fl">Dari saldo rekening itu, berapa yang kamu anggap tabungan?</label>${moneyInput('suTab', '', 'contoh: Rp3.000.000')}
+    <p class="hint">Contoh: m-banking Rp5 juta, yang mau disimpan Rp3 juta → isi Rp3.000.000. Belum punya tabungan? Kosongkan.</p>
   </div>
   <div class="card glass">
-    <h2>Jatah pemakaian</h2>
-    <label class="fl">Jatah dari gajian ke gajian</label>${moneyInput('suJatah', '', 'contoh: Rp2.000.000')}
-    <p class="hint">Kelebihan uang di atas jatah otomatis dipindah ke Tabungan setiap gajian.</p>
-    <label class="fl">Gajian terakhir tanggal</label><input class="field" type="date" id="suStart" value="${guess}" max="${today()}">
-    <label class="fl">Sejak gajian itu, kira-kira sudah terpakai <small>(boleh 0)</small></label>${moneyInput('suUsed')}
-    <label class="fl">Biasanya gajian tanggal</label>${paydaySelect('suPay')}
+    <h2>2. Jatah (batas belanja)</h2>
+    <label class="fl">Batas belanja dari gajian ke gajian berikutnya</label>${moneyInput('suJatah', '', 'contoh: Rp2.000.000')}
+    <p class="hint">Uang yang boleh habis dalam sebulan, <b>bukan</b> jumlah gajimu. Setiap gajian, uang di atas batas ini otomatis pindah ke Tabungan.</p>
+    <label class="fl">Kapan gaji terakhir masuk?</label><input class="field" type="date" id="suStart" value="${guess}" max="${today()}">
+    <p class="hint">Contoh: gaji masuk 30 November → pilih 30/11.</p>
+    <label class="fl">Sejak gaji itu masuk, sudah habis berapa?</label>${moneyInput('suUsed', '', 'Kira-kira saja, boleh kosong')}
+    <p class="hint">Contoh: sudah belanja sekitar Rp1.200.000 → isi itu.<br><b>Nggak ingat?</b> Ganti tanggal di atas jadi hari ini, kosongkan kolom ini, dan isi batas belanja dengan uang yang boleh dipakai sampai gajian berikutnya.</p>
+    <label class="fl">Biasanya gajian tanggal berapa?</label>${paydaySelect('suPay')}
+    <div class="sumbox" id="suSum" style="display:none"></div>
   </div>
   <div class="rowb"><button class="btn primary grow" data-act="finishSetup">Mulai pakai</button></div>
   <p class="hint" style="text-align:center;margin-top:12px">Data cuma tersimpan di HP ini. Rajin backup ya.</p>
   </div>`;
+}
+function updSetupSum() {
+  const box = $('#suSum'); if (!box) return;
+  const rek = num($('#suRek').value), tab = num($('#suTab').value), jat = num($('#suJatah').value), used = num($('#suUsed').value);
+  if (!jat) { box.style.display = 'none'; return; }
+  box.style.display = '';
+  box.innerHTML = `<div><span>Uang Bank (di luar tabungan)</span><b style="color:${rek - tab < 0 ? 'var(--danger)' : ''}">${rp(rek - tab)}</b></div>
+    <div><span>Sisa jatah sampai gajian</span><b style="color:${jat - used < 0 ? 'var(--danger)' : 'var(--ok)'}">${rp(jat - used)}</b></div>`;
 }
 function paydaySelect(id) {
   let o = `<option value="0"${!S.settings.payday ? ' selected' : ''}>Akhir bulan</option>`;
@@ -305,6 +318,7 @@ function vHome() {
     ${st.fromTab ? `<div class="note">Termasuk ambil dari tabungan ${rp(st.fromTab)} periode ini.</div>` : ''}
   </section>
   <div class="wallets">${wal('cash')}${wal('bank')}${wal('tab')}</div>
+  <button class="acct glass" data-act="adjust" data-w="bank"><span>${ic('bank')}</span><span class="m">Total di rekening (Bank + Tabungan)<small>Harus sama dengan saldo m-banking. Ketuk kalau beda.</small></span><b>${rp(b.bank + b.tab)}</b></button>
   <div class="btns">
     <button class="btn primary grow" data-act="add" data-t="in">${ic('plus')}Pemasukan</button>
     <button class="btn ghost glass grow" data-act="add" data-t="out">${ic('minus')}Pengeluaran</button>
@@ -406,6 +420,7 @@ function vSet() {
     ${li('catSheet', 'briefcase', 'Kategori pemasukan', '', '', 'data-t="in"')}
     ${li('recSheet', 'repeat', 'Tagihan rutin', 'Kos, cicilan, langganan', S.recurring.length ? S.recurring.length + ' aktif' : '')}
     ${li('newPeriod', 'trend', 'Mulai periode baru sekarang', 'Biasanya otomatis saat catat Gaji')}
+    ${S.periods.length > 1 ? li('undoPeriod', 'back', 'Batalkan periode terakhir', `Kalau salah mulai periode (${fdate(st.r.start)})`) : ''}
   </div>
   <div class="sec">Saldo</div>
   <div class="list glass">
@@ -423,7 +438,7 @@ function vSet() {
     ${li('restore', 'upload', 'Pulihkan dari file backup', 'Untuk pindah HP')}
     <button class="li red" data-act="reset"><span class="ic" style="color:var(--danger);background:#c42f2f14">${ic('trash')}</span><span class="m"><b>Hapus semua data</b></span></button>
   </div>
-  <p class="hint" style="text-align:center;margin-top:16px">Uangku · data tersimpan hanya di perangkat ini</p>
+  <p class="hint" style="text-align:center;margin-top:16px">Uangku versi ${APP_VERSION} · data tersimpan hanya di perangkat ini</p>
   <input type="file" id="restoreIn" accept="application/json,.json" hidden>`;
 }
 
@@ -585,11 +600,16 @@ function recSheet() {
     <div style="flex:1"><label class="fl">Dari</label><select class="field" id="rW"><option value="bank">Bank</option><option value="cash">Cash</option></select></div></div>
     <div class="rowb"><button class="btn primary grow" data-act="recAdd">Tambah</button></div>`);
 }
+const ADJ = {
+  cash: { title: 'Cocokkan uang tunai', label: 'Uang tunai di dompet sekarang', sub: b => `Di aplikasi: <b>${rp(b.cash)}</b>. Hitung uang di dompetmu lalu isi di bawah. Selisihnya dicatat sebagai "Tidak tercatat" dan ikut dihitung ke jatah.`, cur: b => b.cash },
+  bank: { title: 'Cocokkan dengan m-banking', label: 'Saldo rekening di m-banking sekarang', sub: b => `Di aplikasi: Bank ${rp(b.bank)} + Tabungan ${rp(b.tab)} = <b>${rp(b.bank + b.tab)}</b>. Isi saldo yang tertulis di m-banking. Bagian tabungan tidak berubah, selisihnya masuk ke Bank sebagai "Tidak tercatat".`, cur: b => b.bank + b.tab },
+  tab: { title: 'Ubah bagian tabungan', label: 'Bagian rekening yang dianggap tabungan', sub: b => `Total rekening tetap ${rp(b.bank + b.tab)}. Di sini kamu cuma mengubah berapa bagiannya yang dihitung sebagai tabungan; sisanya jadi uang Bank. Tidak mengubah jatah.`, cur: b => b.tab },
+};
 function adjustSheet(w) {
-  const b = balances();
-  openSheet(`<div class="sh-title">Sesuaikan saldo ${WAL[w]}</div>
-    <div class="sh-sub">Di aplikasi: <b>${rp(b[w])}</b>. Isi jumlah yang sebenarnya, selisihnya dicatat sebagai "Tidak tercatat"${w !== 'tab' ? ' dan ikut dihitung ke jatah' : ''}.</div>
-    <label class="fl">Saldo ${WAL[w]} sebenarnya</label>${moneyInput('adjV', '', rp(b[w]))}
+  const b = balances(), a = ADJ[w];
+  openSheet(`<div class="sh-title">${a.title}</div>
+    <div class="sh-sub">${a.sub(b)}</div>
+    <label class="fl">${a.label}</label>${moneyInput('adjV', '', rp(a.cur(b)))}
     <div class="sumbox" id="adjSum" style="display:none"></div>
     <div class="rowb"><button class="btn ghost grow" data-act="closeSheet">Batal</button><button class="btn primary grow" data-act="adjSave" data-w="${w}">Simpan</button></div>`);
 }
@@ -666,6 +686,15 @@ const A = {
       ${paydaySelect('pdV')}<div class="rowb"><button class="btn primary grow" data-act="paydaySave">Simpan</button></div>`),
   paydaySave: () => { S.settings.payday = +$('#pdV').value; save(); closeSheet(); render(); },
   newPeriod: () => periodSheet(today(), false, Date.now()),
+  undoPeriod: () => {
+    if (S.periods.length < 2) return;
+    const p = S.periods.at(-1);
+    const sw = S.tx.filter(t => t.sys === 'sweep' && t.d === p.start && (t.ts || 0) >= (p.ts || 0));
+    const swAmt = sw.reduce((a, t) => a + t.amt, 0);
+    ask('Batalkan periode terakhir?', `Periode mulai ${fdate(p.start)} digabung lagi ke periode sebelumnya.${swAmt ? ` Pemindahan ${rp(swAmt)} ke Tabungan juga dibatalkan.` : ''} Catatan Gaji tetap ada. Hapus atau ubah sendiri kalau itu juga salah.`, 'Batalkan periode', () => {
+      S.periods.pop(); S.tx = S.tx.filter(t => !sw.includes(t)); save(); statsIdx = null; render(); toast('Periode dibatalkan');
+    }, true);
+  },
   startPeriod: d => startPeriod(d.d, +d.ts),
   catSheet: d => catListSheet(d.t),
   catEdit: d => catEditSheet(d.t, d.id),
@@ -692,10 +721,13 @@ const A = {
   adjust: d => adjustSheet(d.w),
   adjSave: d => {
     const el = $('#adjV'); if (!el.value.trim()) return toast('Isi saldo sebenarnya', 'warn');
-    const real = num(el.value), diff = real - balances()[d.w];
-    if (diff === 0) { closeSheet(); return toast('Saldo sudah sama'); }
-    S.tx.push({ id: uid(), ts: Date.now(), t: diff < 0 ? 'out' : 'in', amt: Math.abs(diff), cat: '_adj', w: d.w, to: null, note: 'Penyesuaian saldo', d: today() });
-    save(); closeSheet(); render(); toast(`Saldo ${WAL[d.w]} disesuaikan`);
+    const b = balances(), real = num(el.value), diff = real - ADJ[d.w].cur(b);
+    if (diff === 0) { closeSheet(); return toast('Sudah cocok'); }
+    if (d.w === 'tab') {
+      if (real > b.bank + b.tab) return toast('Lebih besar dari total rekening', 'warn');
+      S.tx.push({ id: uid(), ts: Date.now(), t: 'move', amt: Math.abs(diff), w: diff > 0 ? 'bank' : 'tab', to: diff > 0 ? 'tab' : 'bank', cat: null, sys: 'realloc', note: '', d: today() });
+    } else S.tx.push({ id: uid(), ts: Date.now(), t: diff < 0 ? 'out' : 'in', amt: Math.abs(diff), cat: '_adj', w: d.w, to: null, note: 'Penyesuaian saldo', d: today() });
+    save(); closeSheet(); render(); toast('Saldo disesuaikan');
   },
   toggleGlass: () => { S.settings.glass = !S.settings.glass; save(); render(); },
   backupSheet: () => backupSheet(),
@@ -705,16 +737,17 @@ const A = {
     ask('Yakin?', 'Ini langkah terakhir.', 'Ya, hapus', () => { S = fresh(); save(); page = 'home'; render(); }, true);
   }, true),
   finishSetup: () => {
-    const cash = num($('#suCash').value), bank = num($('#suBank').value), tab = num($('#suTab').value), jat = num($('#suJatah').value), used = num($('#suUsed').value);
-    const start = $('#suStart').value || today();
-    if (!jat) return toast('Isi jatah dulu', 'warn');
+    const cash = num($('#suCash').value), rek = num($('#suRek').value), tab = num($('#suTab').value), jat = num($('#suJatah').value), used = num($('#suUsed').value);
+    const bank = rek - tab, start = $('#suStart').value || today();
+    if (tab > rek) return toast('Bagian tabungan tidak boleh lebih besar dari saldo rekening', 'warn');
+    if (!jat) return toast('Isi batas belanja dulu', 'warn');
     if (start > today()) return toast('Tanggal gajian terakhir tidak boleh di masa depan', 'warn');
     S.settings.payday = +$('#suPay').value;
     S.periods = [{ start, jatah: jat, ts: 0 }];
     const mk = (w, amt) => amt && S.tx.push({ id: uid(), ts: Date.now(), t: 'in', amt, cat: '_init', w, to: null, note: '', d: start });
     mk('cash', cash); mk('bank', bank + used); mk('tab', tab);
     if (used) S.tx.push({ id: uid(), ts: Date.now() + 1, t: 'out', amt: used, cat: '_adj', w: 'bank', to: null, note: 'Pemakaian sebelum pakai aplikasi', d: start });
-    S.setup = true; save(); render(); scrollTo(0, 0);
+    S.setup = true; S.settings.ver = APP_VERSION; save(); render(); scrollTo(0, 0);
     if (navigator.storage && navigator.storage.persist) navigator.storage.persist();
     toast('Siap dipakai!');
   },
@@ -739,10 +772,12 @@ document.addEventListener('input', e => {
   if (el.getAttribute('inputmode') === 'numeric') {
     const v = num(el.value); el.value = v ? 'Rp' + v.toLocaleString('id-ID') : '';
     if (el.id === 'pJatah') updPeriodSum();
+    if (el.id && el.id.startsWith('su')) updSetupSum();
     if (el.id === 'adjV') {
-      const w = $('[data-act=adjSave]').dataset.w, diff = v - balances()[w], box = $('#adjSum');
+      const w = $('[data-act=adjSave]').dataset.w, diff = v - ADJ[w].cur(balances()), box = $('#adjSum');
       box.style.display = el.value ? '' : 'none';
-      box.innerHTML = `<div><span>Selisih</span><b style="color:${diff < 0 ? 'var(--danger)' : 'var(--ok)'}">${diff < 0 ? '−' : '+'}${rp(Math.abs(diff))}</b></div><div style="color:var(--muted)">${diff < 0 ? 'Dicatat sebagai pengeluaran tidak tercatat' : diff > 0 ? 'Dicatat sebagai pemasukan tidak tercatat' : 'Sudah sama'}</div>`;
+      const info = diff === 0 ? 'Sudah cocok' : w === 'tab' ? (diff > 0 ? 'Dipindah dari Bank ke Tabungan' : 'Dipindah dari Tabungan ke Bank') : diff < 0 ? 'Dicatat sebagai pengeluaran tidak tercatat' : 'Dicatat sebagai pemasukan tidak tercatat';
+      box.innerHTML = `<div><span>Selisih</span><b style="color:${diff < 0 ? 'var(--danger)' : 'var(--ok)'}">${diff < 0 ? '−' : '+'}${rp(Math.abs(diff))}</b></div><div style="color:var(--muted)">${info}</div>`;
     }
   }
   if (el.id === 'noteIn' && draft) draft.note = el.value;
@@ -764,4 +799,15 @@ document.addEventListener('keydown', e => {
 });
 
 render();
-if ('serviceWorker' in navigator && location.protocol !== 'file:') navigator.serviceWorker.register('sw.js').catch(() => {});
+if (S.setup && S.settings.ver !== APP_VERSION) {
+  if (S.settings.ver || S.tx.length) setTimeout(() => toast(`Aplikasi diperbarui ke versi ${APP_VERSION}`), 600);
+  S.settings.ver = APP_VERSION; save();
+}
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  // Saat versi baru aktif, muat ulang sekali supaya langsung pakai file terbaru.
+  const hadCtrl = !!navigator.serviceWorker.controller; let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadCtrl && !reloaded && !sheetOpen) { reloaded = true; location.reload(); } });
+  navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => {
+    document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') r.update().catch(() => {}); });
+  }).catch(() => {});
+}

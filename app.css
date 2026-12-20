@@ -258,3 +258,9 @@ label.fl small{font-weight:400;color:var(--muted)}
   .navb{width:46px}
   .catgrid .cat{font-size:10.5px}
 }
+.acct{display:flex;align-items:center;gap:10px;width:100%;margin-top:8px;border-radius:18px;padding:10px 14px;text-align:left;font-size:12.5px}
+.acct>span:first-child{color:var(--blue);display:flex}
+.acct svg{width:18px;height:18px}
+.acct .m{flex:1;min-width:0;font-weight:600}
+.acct .m small{display:block;font-weight:400;color:var(--muted);font-size:11.5px}
+.acct b{font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
