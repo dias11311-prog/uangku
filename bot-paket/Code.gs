@@ -21,10 +21,14 @@ const MENU = {
 /* Bot pihak ketiga, bukan milik project ini. Ganti atau hapus barisnya kalau botnya mati. */
 const BOT_KUOTA = [
   ['Telkomsel', 'https://t.me/TELKOMSEL_DIGIPOS_BOT'],
-  ['XL / Axis', 'https://t.me/SIDIVA_XLSMART_BOT'],
+  ['XL', 'https://t.me/SIDIVA_XLSMART_BOT'],
+  ['Axis', 'https://t.me/SIDIVA_XLSMART_BOT'],
   ['Indosat', 'https://t.me/INDOSAT_ISIMPLE_BOT'],
   ['Tri', 'https://t.me/TRI_RITA_BOT']
 ];
+const WARNA = {
+  Telkomsel: '🟥', 'by.U': '🟩', XL: '🟦', Axis: '🟪', Indosat: '🟨', Tri: '⬛', Smartfren: '🟧'
+};
 const PILIHAN_OPERATOR = ['Telkomsel', 'by.U', 'XL', 'Axis', 'Indosat', 'Tri', 'Smartfren'];
 const PILIHAN_HARI = [1, 3, 7, 14, 28, 30];
 
@@ -164,12 +168,12 @@ function tanganiPesan(chatId, teks) {
   if (teks === TOMBOL.kuota) {
     kirim(chatId, 'Pilih operator. Botnya terbuka, lalu masukkan nomormu di sana.\n\n' +
       'Itu bot pihak ketiga: jangan pernah kasih OTP, PIN, atau password.',
-      baris2(BOT_KUOTA.map(([text, url]) => ({ text, url }))));
+      baris2(BOT_KUOTA.map(([text, url]) => ({ text: berwarna('Cek ' + text, text), url }))));
   } else if (teks === TOMBOL.status) {
     const s = infoStatus();
     kirim(chatId, s.teks, s.tombol);
   } else if (teks === TOMBOL.tambah) {
-    kirim(chatId, 'Operatornya apa?', baris2(PILIHAN_OPERATOR.map(o => ({ text: o, callback_data: 'op:' + o }))));
+    kirim(chatId, 'Operatornya apa?', baris2(PILIHAN_OPERATOR.map(o => ({ text: berwarna(o, o), callback_data: 'op:' + o }))));
   } else if (teks.startsWith('/')) {
     kirim(chatId, BANTUAN);
   } else {
@@ -187,7 +191,7 @@ function tanganiTombol(chatId, pesanId, cb) {
   const [aksi, a, b] = String(cb.data || '').split(':');
 
   if (aksi === 'op' && PILIHAN_OPERATOR.includes(a)) {
-    ganti(a + ', masa aktifnya berapa hari dari hari ini?\n\nPilihan lain? Ketik misalnya: ' + a.toLowerCase() + ' sampai 20/1',
+    ganti(berwarna(a, a) + ', masa aktifnya berapa hari dari hari ini?\n\nPilihan lain? Ketik misalnya: ' + a.toLowerCase() + ' sampai 20/1',
       baris2(PILIHAN_HARI.map(h => ({ text: h + ' hari', callback_data: 'hr:' + a + ':' + h }))));
   } else if (aksi === 'hr' && PILIHAN_OPERATOR.includes(a) && PILIHAN_HARI.includes(Number(b))) {
     if (!sekali('simpan' + pesanId)) return; // pencet dua kali
@@ -318,15 +322,17 @@ function hapusPaket(id) {
   return 'Dihapus: ' + judul(p);
 }
 
+function berwarna(teks, operator) { return (WARNA[operator] ? WARNA[operator] + ' ' : '') + teks; }
+
 function judul(p) {
-  return '#' + p.id + ' ' + p.operator + (p.nama ? ' (' + p.nama + ')' : '');
+  return berwarna(p.operator, p.operator) + (p.nama ? ' (' + p.nama + ')' : '') + ' #' + p.id;
 }
 
 function barisPaket(p, sisa) {
   const status = sisa > 0 ? 'sisa ' + sisa + ' hari' : sisa === 0 ? 'HABIS HARI INI' : 'sudah habis ' + -sisa + ' hari lalu';
   const rinci = [p.kuota, p.harga ? 'Rp' + String(p.harga).replace(/\B(?=(\d{3})+$)/g, '.') : ''].filter(Boolean).join(', ');
-  const tanda = sisa > 2 ? '🟢 ' : sisa >= 0 ? '🟡 ' : '🔴 ';
-  return tanda + judul(p) + '\n' + (rinci ? rinci + '\n' : '') + 'Sampai ' + tampilTanggal(p.habis) + ', ' + status;
+  const tanda = sisa > 2 ? '✅ ' : sisa >= 0 ? '⚠️ ' : '❌ ';
+  return judul(p) + '\n' + (rinci ? rinci + '\n' : '') + tanda + 'Sampai ' + tampilTanggal(p.habis) + ', ' + status;
 }
 
 function hariIni() { return Utilities.formatDate(new Date(), ZONA, 'yyyy-MM-dd'); }
