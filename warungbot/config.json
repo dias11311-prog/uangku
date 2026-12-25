@@ -12,6 +12,7 @@
   "port": 8765,
 
   "utang": true,
+  "utang_dana": true,
   "minigame": true,
   "adu_peringkat": false,
   "adu_jeda": 0.35,

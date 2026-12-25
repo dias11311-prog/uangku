@@ -27,7 +27,8 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
 ## Yang otomatis
 
 - Layani pembeli, termasuk pesanan dua kolom.
-- Pembeli minta ngutang: selalu **Kasih utang**.
+- Pembeli minta ngutang: tombol **DANA** (paling kanan) kalau ada, kalau tidak **Kasih utang** di buku.
+  Tombol DANA dikenali dari letaknya dan belum diuji dengan layar asli; layarnya disimpan sebagai `utang-dana`.
 - Restock begitu ada satu lingkaran stok merah: SEMUA barang dibuat minimal 15, diskon 10% sampai 20,
   diskon 15% ke atas sampai 25.
   Paling banyak memakai 70% uang. Uang sedikit: tiap barang dapat 10 dulu.
@@ -63,6 +64,7 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 | `restock_jumlah`, `restock_diskon_kecil`, `restock_diskon_besar` | Stok yang dituju (15, 20, 25) |
 | `restock_maks_persen_uang` | Batas uang sekali belanja (70) |
 | `utang`, `minigame` | `false` untuk tidak menekan popup itu |
+| `utang_dana` | `false` supaya utang selalu dicatat di buku |
 | `adu_peringkat` | `true` supaya bot juga main di mode peringkat |
 | `adu_jeda` | Jeda antar ketukan di Adu Warung (0.35 detik) |
 | `sampingan` | `false` untuk mematikan kerja sampingan |

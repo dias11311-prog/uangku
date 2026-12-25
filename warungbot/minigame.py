@@ -22,6 +22,56 @@ class Popup:
     def __init__(self, mesin):
         self.m = mesin
         self.pilih = {"Kasih utang": "utang", "Main!": "minigame", "Lanjut": None, "Buka Warung": "buka_warung", "Mantap!": None}
+        self.dana_coba, self.dana_kapan = 0, -1e9
+
+    @staticmethod
+    def tombol_di_kanan(a, x, y):
+        """Titik tengah tombol di sebelah kanan tombol kuning (x, y), apa pun warnanya. None kalau tidak ada.
+
+        Tombol = bidang serata minimal 120 piksel yang sesudahnya kembali ke warna panel.
+        """
+        kuning_ = lambda r: (r[..., 0] > 225) & (r[..., 1] > 170) & (r[..., 2] < 125)
+        # Dua garis di atas dan bawah tulisan, supaya hurufnya tidak ikut terbaca.
+        for dy in (22, 18, 26):
+            r = a[[y - dy, y + dy], x:min(x + 900, a.shape[1])].astype(np.int16)
+            k = kuning_(r).all(0)
+            if not k[0]:
+                continue
+            putus = np.where(~k)[0]
+            if not len(putus):
+                continue
+            x1 = int(putus[0])
+            panel = np.median(r[:, x1 + 6:x1 + 14], 1)[:, None]
+            beda = (np.abs(r[:, x1 + 6:] - panel).max(2) > 22).all(0)
+            mulai = np.where(beda)[0]
+            if not len(mulai) or mulai[0] > 70:
+                continue
+            awal = int(mulai[0])
+            sisa = np.where(~beda[awal:])[0]
+            if not len(sisa) or not 120 <= sisa[0] <= 520:
+                continue
+            akhir = awal + int(sisa[0])
+            isi = r[:, x1 + 6 + awal + 25:x1 + 6 + akhir - 25]
+            sesudah = beda[akhir + 4:akhir + 12]
+            if len(sesudah) == 8 and not sesudah.any() and isi.std(1).max() < 14:
+                return x + x1 + 6 + (awal + akhir) // 2, y
+        return None
+
+    def utang(self, a, x, y):
+        """Kasih utang lewat DANA kalau tombolnya ada, kalau tidak dicatat di buku utang."""
+        m = self.m
+        if m.jam.time() - self.dana_kapan > 12:
+            self.dana_coba = 0
+        p = self.tombol_di_kanan(a, x, y) if m.cfg["utang_dana"] else None
+        m.tangkap(a, "utang-dana" if p else "utang")
+        if p is None or self.dana_coba >= 2:
+            m.catat("popup: kasih utang, dicatat di buku")
+            m.hp.ketuk(x, y)
+        else:
+            self.dana_coba, self.dana_kapan = self.dana_coba + 1, m.jam.time()
+            m.catat("popup: kasih utang lewat DANA")
+            m.hp.ketuk(*p)
+        m.jam.sleep(0.7)
 
     def kenal(self, a):
         t = self.m.bawaan.tombol(a, list(self.pilih))
@@ -32,6 +82,12 @@ class Popup:
 
     def kerja(self, a):
         nama, (x, y) = self.hasil
+        if nama == "Kasih utang":
+            self.m.jam.sleep(0.3)           # popupnya bisa masih bergerak masuk
+            b = self.m._frame()
+            if b is None or not self.kenal(b) or self.hasil[0] != nama:
+                return
+            return self.utang(b, *self.hasil[1])
         self.m.catat("popup: " + nama)
         self.m.hp.ketuk(x, y)
         self.m.jam.sleep(0.7)
