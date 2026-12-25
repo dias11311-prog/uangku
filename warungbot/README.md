@@ -18,6 +18,10 @@ Di game: Pengaturan, pilih cara melayani **Klik** (bukan Seret).
 
 Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah`). Panel: http://127.0.0.1:8765
 
+## Kirim rekaman layar
+
+`warungbot video`: pilih rekaman, hasilnya potongan 3 menit di Movies/kecil.
+
 ## Yang otomatis
 
 - Layani pembeli, termasuk pesanan dua kolom.

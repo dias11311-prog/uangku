@@ -8,6 +8,8 @@ import json
 import os
 import re
 import sys
+import subprocess
+import shutil
 import threading
 import time
 import zlib
@@ -145,7 +147,60 @@ def su_id():
     return su("id")
 
 
+def video():
+    """Kecilkan rekaman layar jadi potongan 3 menit supaya bisa dikirim."""
+    sd = os.environ.get("WARUNGBOT_SDCARD", "/sdcard")
+    if not os.access(sd + "/Movies", os.R_OK) and shutil.which("termux-setup-storage"):
+        subprocess.run(["termux-setup-storage"])
+        input("Pencet Izinkan di layar, lalu balik ke sini dan tekan Enter ")
+    ketemu = []
+    for d, sub, isi in os.walk(sd):
+        sub[:] = [x for x in sub if not x.startswith(".") and not (d == sd and x == "Android")]
+        for f in isi:
+            if f.lower().endswith((".mp4", ".mkv")):
+                p = os.path.join(d, f)
+                try:
+                    s = os.stat(p)
+                except OSError:
+                    continue
+                if s.st_size > 100e6:
+                    ketemu.append((s.st_mtime, s.st_size, p))
+    ketemu = sorted(ketemu, reverse=True)[:9]
+    if not ketemu:
+        sys.exit("Tidak ada video di atas 100 MB. Pastikan izin file Termux sudah diizinkan.")
+    print("\nVideo di HP, paling baru di atas:\n")
+    for i, (t, b, p) in enumerate(ketemu, 1):
+        print(f" {i}. {time.strftime('%d-%m %H:%M', time.localtime(t))}  {b / 1e9:.1f} GB  {os.path.basename(p)}")
+    pilih = input("\nKetik nomor videonya lalu Enter: ").strip()
+    if not pilih.isdigit() or not 1 <= int(pilih) <= len(ketemu):
+        sys.exit("Nomornya tidak ada di daftar. Ulangi: warungbot video")
+    t, _, asal = ketemu[int(pilih) - 1]
+    if not shutil.which("ffmpeg"):
+        subprocess.run(["pkg", "install", "-y", "ffmpeg"])
+        if not shutil.which("ffmpeg"):
+            sys.exit("GAGAL: ffmpeg tidak terpasang. Cek internet, lalu ulangi: warungbot video")
+    nama = time.strftime("rekam%d%m-%H%M", time.localtime(t))
+    tujuan = os.path.join(sd, "Movies", "kecil")
+    os.makedirs(tujuan, exist_ok=True)
+    print("\nDiproses, tunggu sampai muncul BERES. Video asli tidak diubah.\n")
+    r = subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-stats", "-i", asal, "-an",
+                        "-vf", "fps=10,scale=1600:-2", "-c:v", "libx264", "-preset", "veryfast", "-crf", "28",
+                        "-maxrate", "1000k", "-bufsize", "2000k", "-force_key_frames", "expr:gte(t,n_forced*180)",
+                        "-f", "segment", "-segment_time", "180", "-reset_timestamps", "1",
+                        os.path.join(tujuan, nama + "_%02d.mp4")])
+    if r.returncode:
+        sys.exit("\nGAGAL. Kirim screenshot layar ini.")
+    if shutil.which("termux-media-scan"):
+        subprocess.run(["termux-media-scan", "-r", tujuan], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print("\nBERES. Hasilnya di folder Movies > kecil:\n")
+    for f in sorted(os.listdir(tujuan)):
+        if f.startswith(nama):
+            print(f"  {f}  {os.path.getsize(os.path.join(tujuan, f)) / 1e6:.0f} MB")
+
+
 def main():
+    if sys.argv[1:] == ["video"]:
+        return video()
     os.makedirs(FOLDER, exist_ok=True)
     cfg = muat_setelan()
     hp = HP(cfg)
