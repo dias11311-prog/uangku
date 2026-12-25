@@ -233,7 +233,7 @@ class Pembaca:
         kolom = beda[:, lebar - LEBAR_JUMLAH:lebar - 7] > 150
         ada = kolom.any(1)
         ada[:TINGGI_JUDUL] = False
-        hasil, y = [], 0
+        hasil, y, tengah = [], 0, []
         while y < len(ada):
             if not ada[y]:
                 y += 1
@@ -253,10 +253,18 @@ class Pembaca:
                 jumlah = self.baca_jumlah(tinta[:, x0:xs[-1] + 1], lengkap)
                 if lengkap:                 # centang ada di kiri angka, jangan ikut terbaca sebagai nama
                     x0 = min(x0, np.where(h.sum(0) > 1)[0][0])
-                m = beda[max(TINGGI_JUDUL, c - 25):c + 25, KIRI_NAMA:KIRI_NAMA + max(1, x0 - 4)] > 220
-                hasil.append({"nama": self.baca_nama(m), "gambar": kotak(m), "jumlah": jumlah,
-                              "lengkap": bool(lengkap)})
+                tengah.append((c, KIRI_NAMA + max(1, x0 - 4)))
+                hasil.append({"nama": None, "gambar": None, "jumlah": jumlah, "lengkap": bool(lengkap)})
             y = y2
+        for i, (c, kanan) in enumerate(tengah):
+            # Nama bisa dua baris ("Garam / Segitiga Emas"): ambil sampai batas baris tetangga.
+            atas = max(TINGGI_JUDUL, c - 40, (tengah[i - 1][0] + c) // 2 if i else 0)
+            bawah = min(c + 40, (tengah[i + 1][0] + c) // 2 if i + 1 < len(tengah) else c + 40)
+            for y0, y1 in ((max(TINGGI_JUDUL, c - 25), c + 25), (atas, bawah)):
+                m = beda[y0:y1, KIRI_NAMA:kanan] > 220
+                hasil[i].update(nama=self.baca_nama(m), gambar=kotak(m))
+                if hasil[i]["nama"]:
+                    break
         return hasil
 
     @staticmethod
