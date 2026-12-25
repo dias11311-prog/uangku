@@ -1,6 +1,6 @@
 # Bot pengingat paket data
 
-Bot Telegram pribadi untuk mencatat paket data dan mengingatkan H-2 dan H-1 (sekitar jam 08.00-09.00 WIB). Jalan di Google Apps Script, data disimpan di Google Sheet milikmu.
+Bot Telegram pribadi untuk mencatat paket data dan mengingatkan H-2 dan H-1 (sekitar jam 08.00-09.00 WIB). Jalan di Google Apps Script, data disimpan di Properti Skrip project itu.
 
 Bot **tidak** membaca sisa kuota sendiri. Tombol **Cek Kuota** membuka bot pihak ketiga (daftarnya di `BOT_KUOTA` dalam `Code.gs`). Jangan pernah memberi OTP, PIN, atau password ke bot itu.
 
@@ -11,7 +11,7 @@ Bot **tidak** membaca sisa kuota sendiri. Tombol **Cek Kuota** membuka bot pihak
 3. Klik **Terapkan → Deployment baru**, pilih jenis **Aplikasi web**. Jalankan sebagai: **Saya**. Yang memiliki akses: **Siapa saja**. Klik **Terapkan**, lalu beri izin. Google biasanya memperingatkan bahwa aplikasi belum diverifikasi, karena skrip ini buatanmu sendiri. Pilih **Lanjutan** → **Buka project**.
 4. Buka URL aplikasi web (berakhiran `/exec`), tempel token, pencet **Pasang bot**, lalu **Buka bot** dan **Mulai**.
 
-Spreadsheet, webhook, dan jadwal pengingat dibuat otomatis. Jangan bagikan URL `/exec`. "Siapa saja" diperlukan supaya Telegram bisa mengirim pesan ke skrip; pesan tanpa kunci rahasia diabaikan.
+Webhook dan jadwal pengingat dibuat otomatis. Jangan bagikan URL `/exec`. "Siapa saja" diperlukan supaya Telegram bisa mengirim pesan ke skrip; pesan tanpa kunci rahasia diabaikan.
 
 Setelah terhubung, bot mengabaikan pesan dari akun lain.
 

@@ -2,8 +2,6 @@
 
 const ZONA = 'Asia/Jakarta';
 const JAM_PENGINGAT = 8;
-const NAMA_SHEET = 'Paket';
-const KOLOM = ['ID', 'Operator', 'Nama', 'Kuota', 'Harga', 'Dicatat', 'Habis', 'Pengingat terakhir'];
 const SEMBUNYIKAN_SETELAH = 7; // hari sejak habis, paket tidak lagi tampil di Info Status
 
 const OPERATOR = {
@@ -72,7 +70,6 @@ function pasang(token) {
   props.setProperty('TOKEN', token);
   try {
     const bot = telegram('getMe', {});
-    ambilSheet();
     ScriptApp.getProjectTriggers().forEach(t => {
       if (t.getHandlerFunction() === 'kirimPengingat') ScriptApp.deleteTrigger(t);
     });
@@ -84,15 +81,32 @@ function pasang(token) {
     // Apps Script tidak bisa membaca header, jadi kunci webhook dititipkan di URL.
     const kunci = Utilities.getUuid();
     props.setProperty('KUNCI', kunci);
+    const url = ScriptApp.getService().getUrl();
     telegram('setWebhook', {
-      url: ScriptApp.getService().getUrl() + '?k=' + kunci, max_connections: 1, allowed_updates: ['message', 'callback_query']
+      url: url + '?k=' + kunci, max_connections: 1, allowed_updates: ['message', 'callback_query']
     });
+    if (!terbuka(url)) {
+      props.deleteProperty('TOKEN');
+      return halaman(formToken('Telegram belum bisa masuk ke skrip ini. Buka Terapkan > Kelola deployment > Edit, ' +
+        'pilih Jalankan sebagai: Saya dan Akses: Siapa saja, lalu Terapkan dan coba lagi.'));
+    }
     return halaman('<p>Berhasil. Pencet tombol ini, lalu pencet <b>Mulai</b> di Telegram.</p>' +
       '<a class="tombol" target="_top" href="https://t.me/' + aman(bot.username) + '?start=' + kode + '">Buka bot</a>');
   } catch (e) {
     props.deleteProperty('TOKEN');
     console.error(e.message);
     return halaman(formToken('Gagal: ' + e.message));
+  }
+}
+
+/* Tanpa akses "Siapa saja", Google mengalihkan pengunjung tanpa login ke halaman masuk. */
+function terbuka(url) {
+  try {
+    const r = UrlFetchApp.fetch(url, { followRedirects: false, muteHttpExceptions: true });
+    const tujuan = String(r.getHeaders().Location || '');
+    return ![401, 403].includes(r.getResponseCode()) && !tujuan.includes('accounts.google.com');
+  } catch (e) {
+    return true; // Pemeriksaan gagal bukan bukti aksesnya tertutup.
   }
 }
 
@@ -163,7 +177,7 @@ function kirimPengingat() {
     if (!perlu.length) return;
     kirim(chatId, 'Pengingat paket\n\n' + perlu.map(x => barisPaket(x.p, x.sisa)).join('\n\n'));
     // Ditandai setelah terkirim: kalau Telegram gagal, besok dicoba lagi.
-    perlu.forEach(x => ambilSheet().getRange(x.p.baris, KOLOM.length).setValue(x.tahap));
+    perlu.forEach(x => tulisPaket(Object.assign({}, x.p, { pengingat: x.tahap })));
   } finally {
     lock.releaseLock();
   }
@@ -284,45 +298,25 @@ function uraikan(teks, kini) {
   const i = kata.findIndex(k => Object.prototype.hasOwnProperty.call(OPERATOR, k));
   if (i < 0) return { error: 'Operatornya tidak dikenali. Pakai tsel, xl, axis, tri, indosat, smartfren, atau byu.' };
   const operator = OPERATOR[kata.splice(i, 1)[0]];
-  // Tanda di depan dibuang supaya Google Sheet tidak membacanya sebagai rumus.
-  const nama = kata.concat(hp ? hp[0].trim() : []).join(' ').replace(/^[=+\-@]+/, '');
+  const nama = kata.concat(hp ? hp[0].trim() : []).join(' ').slice(0, 100);
   return { operator, nama, kuota, harga, dicatat: kini, habis };
 }
 
-function ambilSheet() {
-  const props = PropertiesService.getScriptProperties();
-  const idSheet = props.getProperty('SHEET_ID');
-  const ss = idSheet ? SpreadsheetApp.openById(idSheet) : SpreadsheetApp.create('Bot Paket - Data');
-  if (!idSheet) props.setProperty('SHEET_ID', ss.getId());
-  let sheet = ss.getSheetByName(NAMA_SHEET);
-  if (!sheet) {
-    sheet = ss.insertSheet(NAMA_SHEET);
-    sheet.getRange(1, 1, 1, KOLOM.length).setValues([KOLOM]).setFontWeight('bold');
-    sheet.setFrozenRows(1);
-  }
-  return sheet;
+/* Tiap paket disimpan sebagai satu Properti Skrip: P1, P2, dan seterusnya. */
+function bacaPaket() {
+  const semua = PropertiesService.getScriptProperties().getProperties();
+  return Object.keys(semua).filter(k => /^P\d+$/.test(k)).map(k => JSON.parse(semua[k]));
 }
 
-function bacaPaket() {
-  const sheet = ambilSheet();
-  const n = sheet.getLastRow() - 1;
-  if (n < 1) return [];
-  return sheet.getRange(2, 1, n, KOLOM.length).getDisplayValues()
-    .map((r, i) => ({
-      baris: i + 2, id: Number(r[0]), operator: r[1], nama: r[2], kuota: r[3],
-      harga: r[4], dicatat: r[5], habis: r[6], pengingat: r[7]
-    }))
-    .filter(p => p.id && /^\d{4}-\d\d-\d\d$/.test(p.habis));
+function tulisPaket(p) {
+  PropertiesService.getScriptProperties().setProperty('P' + p.id, JSON.stringify(p));
 }
 
 function simpanPaket(d) {
   const props = PropertiesService.getScriptProperties();
   const id = Number(props.getProperty('ID_TERAKHIR') || 0) + 1;
   props.setProperty('ID_TERAKHIR', String(id));
-  const sheet = ambilSheet();
-  // Format teks menjaga tanggal tetap yyyy-mm-dd, apa pun locale spreadsheet-nya.
-  sheet.getRange(sheet.getLastRow() + 1, 1, 1, KOLOM.length).setNumberFormat('@')
-    .setValues([[id, d.operator, d.nama, d.kuota, d.harga, d.dicatat, d.habis, ''].map(String)]);
+  tulisPaket(Object.assign({ id, pengingat: '' }, d));
   return 'Tersimpan\n\n' + barisPaket(Object.assign({ id }, d), selisihHari(d.dicatat, d.habis)) +
     '\n\nNanti diingatkan H-2 dan H-1.';
 }
@@ -345,7 +339,7 @@ function cariPaket(id) { return bacaPaket().find(p => String(p.id) === String(id
 function hapusPaket(id) {
   const p = cariPaket(id);
   if (!p) return 'Paket itu sudah tidak ada.';
-  ambilSheet().deleteRow(p.baris);
+  PropertiesService.getScriptProperties().deleteProperty('P' + p.id);
   return 'Dihapus: ' + judul(p);
 }
 
