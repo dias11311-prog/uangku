@@ -11,6 +11,7 @@ from baca import LEBAR, TINGGI
 from belanja import Belanja
 from harian import Harian
 from hp import HPError, png
+from iklan import Iklan
 from layar import Bawaan
 from mancing import Mancing
 from minigame import Adu, Bungkus, Kembalian, Popup
@@ -42,6 +43,7 @@ class Mesin:
                       Pilih(self), Pel(self), Gosok(self), Kebun(self), Cuci(self), Noda(self), Packing(self), Antar(self), Selipan(self),
                       Obrolan(self), Jalan(self)]
         self.energi = Energi(self)
+        self.iklan = Iklan(self)
         self._modul_akhir = None
         self._cek_stok = 0.0
         self._slot_kosong = set()           # slot yang isinya bukan barang
@@ -366,6 +368,9 @@ class Mesin:
             self.status = "JEDA"
             self.jam.sleep(0.4)
             return
+        if self.iklan.langkah():
+            self._asing_sejak = self._modul_akhir = None
+            return
         if self.hp.game_di_depan() is False:
             self.status = "game tidak di depan, bot diam"
             self._asing_sejak = None
@@ -375,6 +380,8 @@ class Mesin:
         if a is None:
             self.status = "layar tegak, bot diam"
             self.jam.sleep(1.5)
+            return
+        if self.iklan.lihat(a):
             return
         # Lagi jalan: warga cuma sebentar di dekat kita, jadi jangan periksa layar lain dulu.
         jalan = self.modul[-1]
@@ -396,10 +403,12 @@ class Mesin:
                     # Popup dan dialog muncul di atas layar jalan, jadi modul itu tidak boleh menempel.
                     self._modul_akhir = None if modul.nama == "jalan" else modul
                     self.terakhir = a
+                    self.iklan.kenal_game()
                     modul.kerja(a)
                     return
         else:
             self.terakhir = a
+            self.iklan.kenal_game()
         belum = p and any(not b["lengkap"] and (b["jumlah"] is None or b["jumlah"][0] < b["jumlah"][1]) for b in p)
         if belum:
             self._asing_sejak = None

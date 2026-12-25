@@ -1,6 +1,6 @@
 """Kerja sampingan (nasi kotak, sembako, gosok sajadah, pel Wipol, kebun buah), upah, dan energi.
 
-Koordinat di berkas ini piksel layar 2400x1080. Bot tidak pernah menekan tombol iklan.
+Koordinat di berkas ini piksel layar 2400x1080. Bot tidak pernah memulai iklan atau mengetuk isinya.
 """
 import json
 import os

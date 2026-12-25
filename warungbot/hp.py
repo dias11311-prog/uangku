@@ -73,6 +73,16 @@ class Cangkang:
                 raise HPError("shell root: " + str(e))
 
 
+def urai_fokus(s):
+    """(paket, activity) dari keluaran dumpsys window. Jendela lebih dulu, lalu aplikasinya."""
+    for kunci in ("mCurrentFocus", "mFocusedApp"):
+        for b in s.splitlines():
+            c = re.search(r"([\w.]+)/([\w.$]+)", b) if kunci in b else None
+            if c:
+                return c[1], c[1] + c[2] if c[2].startswith(".") else c[2]
+    return None
+
+
 def png(a):
     t, l = a.shape[:2]
     baris = np.zeros((t, l * 3 + 1), np.uint8)
@@ -85,7 +95,7 @@ def png(a):
 class HP:
     def __init__(self, cfg):
         self.cfg = cfg
-        self._fokus = None
+        self._fokus = self._depan = None
         self._mata, self._jari = Cangkang(), Cangkang()
         self._ukuran = None
         self._bisa_tahan = None             # Android lama tidak punya `input motionevent`
@@ -167,8 +177,10 @@ class HP:
     def _cek_fokus(self):
         try:
             s = su("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").decode(errors="replace")
+            self._depan = urai_fokus(s)
             return self.cfg["paket"] in s if "/" in s else None
         except HPError:
+            self._depan = None
             return None
 
     def game_di_depan(self):
@@ -182,6 +194,17 @@ class HP:
                     self._fokus[0] = self._cek_fokus()
             threading.Thread(target=pantau, daemon=True).start()
         return self._fokus[0]
+
+    def depan(self, segar=False):
+        """(paket, activity) yang tampil di depan, atau None kalau tidak tahu."""
+        if segar and self._fokus is not None:
+            self._fokus[0] = self._cek_fokus()
+        else:
+            self.game_di_depan()
+        return self._depan
+
+    def kembali(self):
+        self._input("input keyevent 4")
 
     def notifikasi(self, teks):
         aman = re.sub(r"[^\w .,:/!?()%-]", "", teks)

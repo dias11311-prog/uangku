@@ -24,6 +24,7 @@
   "energi_min_kerja": 20,
   "sapa_warga": true,
   "mancing": true,
+  "iklan_tutup": true,
   "seret_ms": 200,
   "mancing_energi_min": 20,
   "mancing_geser_detik": 0,
