@@ -8,6 +8,7 @@
   "jeda_coba_lagi_macet": 5,
   "jeda_nganggur": 0.5,
   "titik_kresek": [1200, 960],
+  "tombol_jeda": "atas",
   "port": 8765,
 
   "utang": true,

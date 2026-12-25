@@ -16,7 +16,7 @@ Di game: Pengaturan, pilih cara melayani **Klik** (bukan Seret).
 | `warungbot` | Jalankan. Berhenti: Ctrl+C |
 | `warungbot update` | Ambil versi terbaru, setelan pribadi tetap |
 
-Volume Bawah 2x cepat = jeda / lanjut. Panel: http://127.0.0.1:8765
+Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah`). Panel: http://127.0.0.1:8765
 
 ## Yang otomatis
 

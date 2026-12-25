@@ -165,7 +165,7 @@ def main():
     volume = hp.dengar_volume(mesin.ganti_jalan)
     mesin.catat(f"WarungBot jalan. Panel: http://127.0.0.1:{cfg['port']}", True)
     if volume:
-        mesin.catat("Volume Bawah 2x cepat = jeda / lanjut")
+        mesin.catat(f"Volume {cfg['tombol_jeda'].title()} 2x cepat = jeda / lanjut")
     try:
         while True:
             mesin.aman()

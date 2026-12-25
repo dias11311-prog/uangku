@@ -103,14 +103,16 @@ class HP:
         su(f"mkdir -p /sdcard/WarungBot && cat > /sdcard/WarungBot/{nama}", masukan=data)
 
     def dengar_volume(self, saat_dobel):
-        """Volume Bawah ditekan 2x cepat -> saat_dobel(). Jalan di belakang layar."""
+        """Tombol volume ditekan 2x cepat -> saat_dobel(). Jalan di belakang layar."""
+        nama, kode_tombol = (("KEY_VOLUMEDOWN", 114) if self.cfg["tombol_jeda"] == "bawah"
+                             else ("KEY_VOLUMEUP", 115))
         try:
             daftar = su("getevent -lp").decode(errors="replace")
         except HPError:
             return False
         alat = [re.search(r"(/dev/input/event\d+)", b)[1]
                 for b in re.split(r"(?=add device)", daftar)
-                if "KEY_VOLUMEDOWN" in b and "/dev/input/event" in b]
+                if nama in b and "/dev/input/event" in b]
         ukuran = 24 if sys.maxsize > 2 ** 32 else 16
         akhir = [0.0]
 
@@ -125,7 +127,7 @@ class HP:
                 if len(d) < ukuran:
                     return
                 jenis, kode, nilai = struct.unpack("<HHi", d[-8:])
-                if jenis == 1 and kode == 114 and nilai == 1:
+                if jenis == 1 and kode == kode_tombol and nilai == 1:
                     kini = time.time()
                     if kini - akhir[0] < 0.7:
                         akhir[0] = 0.0
