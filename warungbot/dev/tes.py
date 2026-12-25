@@ -14,8 +14,8 @@ FOLDER, FONT = sys.argv[1], sys.argv[2]
 NAMA = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "buat_template.py")).read() \
     .split('"""')[3].replace("\n", "|").split("|")
 LATAR = next(np.asarray(Image.open(f).convert("RGB")) for f in sorted(glob.glob(FOLDER + "/*.png")) if "c4dc" in f)
-CFG = dict(mode="klik", tahan_ms=80, jeda_antar_barang=.2, tunggu_konfirmasi=1.3, maks_ulang=4,
-           restock=False, utang=True, minigame=True, jeda_coba_lagi_macet=5, jeda_nganggur=.5, titik_kresek=[1200, 960], paket="x")
+CFG = dict(mode="klik", tahan_ms=80, jeda_ketuk=.12, tunggu_konfirmasi=.9, maks_ulang=3,
+           restock=False, utang=True, minigame=True, jeda_coba_lagi_macet=5, jeda_nganggur=.1, titik_kresek=[1200, 960], paket="x")
 BUKA = {"Mie goreng": (238, 287), "Mie rebus": (418, 287), "Telur": (598, 287), "Ciki": (1620, 287),
         "Permen": (1801, 287), "Biskuit": (1981, 287), "Air mineral": (2161, 287), "Kopi sachet": (1620, 428)}
 
@@ -137,6 +137,11 @@ class GameTiruan:
         elif self.pesan and self.acak.random() > self.hilang and self.stok[n] > 0:
             self.stok[n] -= 1
             self.antre.append((self.jam.t + self.acak.uniform(.05, .5), n))
+
+    def ketuk_banyak(self, titik, jeda):
+        for t in titik:
+            self.jam.t += jeda
+            self.ketuk(*t)
 
     def game_di_depan(self): return True
     def notifikasi(self, t): pass

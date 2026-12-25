@@ -1,6 +1,7 @@
 """Akses HP lewat root: ambil gambar layar, ketuk, notifikasi, tombol volume."""
 import os
 import re
+import select
 import struct
 import subprocess
 import sys
@@ -32,6 +33,46 @@ def su(perintah, masukan=None, batas=10):
     return r.stdout
 
 
+class Cangkang:
+    """Satu shell root yang dibiarkan terbuka, supaya tidak menunggu `su` tiap perintah."""
+
+    def __init__(self):
+        self.p = None
+        self.kunci = threading.Lock()
+
+    def _tutup(self):
+        if self.p:
+            self.p.kill()
+            self.p.wait()
+            self.p = None
+
+    def jalankan(self, perintah, ukuran=None, batas=8):
+        """Hasil perintah: tepat `ukuran` byte, atau sampai penanda selesai kalau None."""
+        akhir = b"@@SELESAI@@\n"
+        with self.kunci:
+            try:
+                if self.p is None or self.p.poll() is not None:
+                    self._tutup()
+                    self.p = subprocess.Popen(["su"], stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                                              stderr=subprocess.DEVNULL, env=LINGKUNGAN, bufsize=0)
+                    self.p.stdin.write(b"PATH=/system/bin:/system/xbin:$PATH\n")
+                self.p.stdin.write(perintah.encode() + (b"\n" if ukuran else b"\necho @@SELESAI@@\n"))
+                d, habis = bytearray(), time.time() + batas
+                while len(d) < ukuran if ukuran else not d.endswith(akhir):
+                    if not select.select([self.p.stdout], [], [], max(0, habis - time.time()))[0]:
+                        raise OSError("tidak menjawab")
+                    b = os.read(self.p.stdout.fileno(), 1 << 20)
+                    if not b:
+                        raise OSError("tertutup")
+                    d += b
+                if ukuran and len(d) != ukuran:
+                    raise OSError("ukuran berubah")
+                return bytes(d) if ukuran else bytes(d[:-len(akhir)])
+            except OSError as e:
+                self._tutup()
+                raise HPError("shell root: " + str(e))
+
+
 def png(a):
     t, l = a.shape[:2]
     baris = np.zeros((t, l * 3 + 1), np.uint8)
@@ -44,10 +85,30 @@ def png(a):
 class HP:
     def __init__(self, cfg):
         self.cfg = cfg
-        self._fokus = (0, None)
+        self._fokus = None
+        self._mata, self._jari = Cangkang(), Cangkang()
+        self._ukuran = None
+
+    def _jepret(self):
+        if self._ukuran:
+            try:
+                return self._mata.jalankan("screencap", self._ukuran, 4)
+            except HPError:
+                self._ukuran = None         # shell bermasalah: pakai cara biasa dulu
+                return su("screencap")
+        d = su("screencap")
+        self._ukuran = len(d) if len(d) > 10 ** 6 else None
+        return d
+
+    def _input(self, perintah, batas=10):
+        try:
+            self._jari.jalankan(perintah, None, batas)
+        except HPError:
+            # Jangan diulang: ketukannya mungkin sudah masuk. Pemanggil memeriksa layar.
+            pass
 
     def layar(self):
-        d = su("screencap")
+        d = self._jepret()
         if len(d) < 16:
             raise HPError("screencap kosong (layar mati?)")
         l, t, fmt = struct.unpack("<III", d[:12])
@@ -57,14 +118,19 @@ class HP:
         return np.frombuffer(d, np.uint8, offset=kepala).reshape(t, l, 4)[:, :, :3]
 
     def ketuk(self, x, y):
+        self.ketuk_banyak([(x, y)], 0)
+
+    def ketuk_banyak(self, titik, jeda):
         # Ditahan sebentar: `input tap` selesai dalam 1 frame dan sering tidak ditangkap game.
-        su(f"input swipe {int(x)} {int(y)} {int(x)} {int(y)} {int(self.cfg['tahan_ms'])}")
+        ms = int(self.cfg["tahan_ms"])
+        self._input(f"; sleep {jeda:.2f}; ".join(
+            f"input swipe {int(x)} {int(y)} {int(x)} {int(y)} {ms}" for x, y in titik), 15)
 
     def seret(self, x, y, x2, y2, ms=350):
-        su(f"input swipe {int(x)} {int(y)} {int(x2)} {int(y2)} {int(ms)}")
+        self._input(f"input swipe {int(x)} {int(y)} {int(x2)} {int(y2)} {int(ms)}")
 
     def tahan(self, x, y, ms):
-        su(f"input swipe {int(x)} {int(y)} {int(x)} {int(y)} {int(ms)}")
+        self._input(f"input swipe {int(x)} {int(y)} {int(x)} {int(y)} {int(ms)}")
 
     def tahan_latar(self, x, y, ms):
         """Tahan layar di belakang, supaya layar bisa dibaca selagi ditahan."""
@@ -75,17 +141,24 @@ class HP:
     def tunggu(self, t):
         t.join(10)
 
+    def _cek_fokus(self):
+        try:
+            s = su("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").decode(errors="replace")
+            return self.cfg["paket"] in s if "/" in s else None
+        except HPError:
+            return None
+
     def game_di_depan(self):
-        """True/False, atau None kalau Android tidak memberi tahu."""
-        t, v = self._fokus
-        if time.time() - t > 1.5:
-            try:
-                s = su("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'").decode(errors="replace")
-                v = self.cfg["paket"] in s if "/" in s else None
-            except HPError:
-                v = None
-            self._fokus = (time.time(), v)
-        return v
+        """True/False, atau None kalau Android tidak memberi tahu. Diperbarui di belakang layar."""
+        if self._fokus is None:
+            self._fokus = [self._cek_fokus()]
+
+            def pantau():
+                while True:
+                    time.sleep(1.5)
+                    self._fokus[0] = self._cek_fokus()
+            threading.Thread(target=pantau, daemon=True).start()
+        return self._fokus[0]
 
     def notifikasi(self, teks):
         aman = re.sub(r"[^\w .,:/!?()%-]", "", teks)

@@ -2,6 +2,7 @@
 import base64
 import json
 import os
+import threading
 import time
 
 import numpy as np
@@ -36,6 +37,14 @@ class Mesin:
         self.belanja = Belanja(self)
         self.modul = [Popup(self), Kembalian(self), Bungkus(self), Adu(self), Mancing(self)]
         self._modul_akhir = None
+        self._cek_stok = 0.0
+        self._slot_kosong = set()           # slot yang isinya bukan barang
+        self.jeda = cfg["jeda_ketuk"]       # melambat sendiri kalau ada ketukan yang hilang
+        try:
+            with open(os.path.join(folder, "rak.json")) as f:
+                self.peta = {n: tuple(t) for n, t in json.load(f).items()}
+        except (OSError, ValueError, AttributeError, TypeError):
+            self.peta = {}
 
     # ---------- catatan ----------
     def catat(self, teks, penting=False):
@@ -57,14 +66,18 @@ class Mesin:
             return
         self._tangkap_kecil.append(kecil)
         nama = time.strftime("%m%d-%H%M%S-") + alasan + ".png"
-        data = png(layar)
-        with open(os.path.join(self.folder, "tangkapan", nama), "wb") as f:
-            f.write(data)
-        try:
-            self.hp.simpan_publik(nama, data)
-        except HPError:
-            pass
+        # Menyimpan gambar bisa makan beberapa detik di HP, jangan sampai pembeli menunggu.
+        threading.Thread(target=self._simpan_tangkapan, args=(nama, layar), daemon=True).start()
         self.catat("layar disimpan: " + nama)
+
+    def _simpan_tangkapan(self, nama, layar):
+        try:
+            data = png(layar)
+            with open(os.path.join(self.folder, "tangkapan", nama), "wb") as f:
+                f.write(data)
+            self.hp.simpan_publik(nama, data)
+        except (OSError, HPError):
+            pass
 
     # ---------- tombol yang diajarkan ----------
     def _berkas_tombol(self):
@@ -123,7 +136,7 @@ class Mesin:
         self.hp.ketuk(t["x"], t["y"])
         self.jam.sleep(1.0)
 
-    # ---------- melayani ----------
+    # ---------- layar ----------
     def _frame(self):
         a = self.hp.layar()
         if a.shape[:2] == (LEBAR, TINGGI):
@@ -145,17 +158,57 @@ class Mesin:
     def _tanda(pesanan):
         return [(b["nama"], b["jumlah"][1] if b["jumlah"] else None) for b in pesanan]
 
-    def _ketuk_barang(self, slot):
+    # ---------- posisi rak ----------
+    def _ingat(self, nama, titik):
+        self.peta = {n: t for n, t in self.peta.items() if t != titik}
+        self.peta[nama] = titik
+        with open(os.path.join(self.folder, "rak.json"), "w") as f:
+            json.dump(self.peta, f)
+
+    def _slot(self, baris, layar):
+        nama = baris["nama"]
+        if nama in self.peta:
+            if self.pembaca.masih_cocok(nama, layar, self.peta[nama]):
+                return self.peta[nama]
+            del self.peta[nama]
+        r = self.pembaca.cari_di_rak(baris, self.pembaca.rak(layar))
+        if r is None:
+            return None
+        if nama:
+            self._ingat(nama, (r["x"], r["y"]))
+        return r["x"], r["y"]
+
+    def _hafalkan_rak(self, layar):
+        """Selagi menganggur, kenali satu slot yang belum dihafal. True kalau ada yang dikerjakan."""
+        kenal = set(self.peta.values()) | self._slot_kosong
+        for r in self.pembaca.rak(layar):
+            t = (r["x"], r["y"])
+            if t not in kenal:
+                nama = self.pembaca.kenali_slot(r)
+                if nama:
+                    self._ingat(nama, t)
+                else:
+                    self._slot_kosong.add(t)
+                return True
+        return False
+
+    # ---------- melayani ----------
+    def _ketuk_barang(self, titik):
+        """Ketuk sederet barang. False kalau pesanannya keburu ganti di tengah jalan."""
         if self.cfg["mode"] == "seret":
-            self.hp.seret(slot["x"], slot["y"], *self.cfg["titik_kresek"])
+            for t in titik:
+                self.hp.seret(*t, *self.cfg["titik_kresek"])
         else:
-            self.hp.ketuk(slot["x"], slot["y"])
+            self.hp.ketuk_banyak(titik, self.jeda)
 
     def layani(self, layar, pesanan):
-        # Baca dua kali sampai sama, supaya tidak salah baca saat kertas masih bergerak.
-        for _ in range(6):
-            self.jam.sleep(0.12)
+        mulai = self.jam.time()
+        # Kalau ada yang belum jelas (kertas masih bergerak), baca ulang sampai dua kali sama.
+        for _ in range(8):
+            if all(b["lengkap"] or (b["nama"] and b["jumlah"]) for b in pesanan):
+                break
             lama = [(b["nama"], b["jumlah"]) for b in pesanan]
+            self.jam.sleep(0.08)
             layar, pesanan = self._baca()
             if not pesanan:
                 return
@@ -170,75 +223,93 @@ class Mesin:
         tanda = self._tanda(pesanan)
         for b in pesanan:
             b["jumlah"] = b["jumlah"] or (1, 1)     # hijau tapi angkanya kabur: sudah lengkap
-        self.catat("pesanan: " + ", ".join(f"{b['nama'] or '???'} {b['jumlah'][0]}/{b['jumlah'][1]}" for b in pesanan))
-        rak = self.pembaca.rak(layar)
-        slot = [self.pembaca.cari_di_rak(b, rak) for b in pesanan]
         ada = [b["jumlah"][0] for b in pesanan]
         minta = [b["jumlah"][1] for b in pesanan]
-        gagal = [0] * len(ada)
-        tunda = [0.0] * len(ada)            # baris yang macet dicoba lagi setelah waktu ini
-        sudah_lapor = set()
+        nama = [b["nama"] or "barang tak dikenal" for b in pesanan]
+        self.catat("pesanan: " + ", ".join(f"{n} {a}/{m}" for n, a, m in zip(nama, ada, minta)))
+        self.status = "melayani"
+        slot = [self._slot(b, layar) if a < m else None for b, a, m in zip(pesanan, ada, minta)]
+        gagal, tunda, sudah_lapor = [0] * len(ada), [0.0] * len(ada), set()
+        pertama = None
 
-        while self.jalan:
+        def macet(i, pesan, alasan):
+            tunda[i] = self.jam.time() + self.cfg["jeda_coba_lagi_macet"]
+            if i not in sudah_lapor:
+                sudah_lapor.add(i)
+                self.catat(pesan, True)
+                self.tangkap(self.terakhir, alasan)
+
+        while self.jalan and any(a < m for a, m in zip(ada, minta)):
             kini = self.jam.time()
-            sisa = [i for i in range(len(ada)) if ada[i] < minta[i]]
-            if not sisa:
-                break
-            siap = [i for i in sisa if tunda[i] <= kini]
+            siap = [i for i in range(len(ada)) if ada[i] < minta[i] and tunda[i] <= kini]
+            for i in [i for i in siap if slot[i] is None]:
+                a, p = self._baca()
+                if not p or self._tanda(p) != tanda:
+                    break
+                slot[i] = self._slot(p[i], a)
+                if slot[i] is None:
+                    macet(i, f"{nama[i]} tidak ketemu di rak", "barang-tak-ketemu")
+            siap = [i for i in siap if slot[i] is not None]
             if not siap:
-                self.jam.sleep(0.4)
+                self.jam.sleep(0.3)
                 hasil = self._cek(tanda, ada)
                 if hasil is None:
                     break
                 ada = hasil
                 continue
-            i = siap[0]
-            nama = pesanan[i]["nama"] or "barang tak dikenal"
-            if slot[i] is None:
-                a, p = self._baca()
-                if not p or self._tanda(p) != tanda:
+
+            # Barang berbeda diketuk bergantian, lebih jarang hilang daripada satu barang beruntun.
+            kurang = {i: minta[i] - ada[i] for i in siap}
+            antre = []
+            while any(kurang.values()):
+                for i in siap:
+                    if kurang[i]:
+                        kurang[i] -= 1
+                        antre.append(slot[i])
+            pertama = pertama or self.jam.time()
+            sebelum = list(ada)
+            for n in range(0, len(antre), 6):
+                self._ketuk_barang(antre[n:n + 6])
+                # Pesanan panjang: pastikan pembelinya masih sama sebelum lanjut.
+                if n + 6 < len(antre) and self._cek(tanda, ada) is None:
                     break
-                slot[i] = self.pembaca.cari_di_rak(p[i], self.pembaca.rak(a))
-                if slot[i] is None:
-                    if i not in sudah_lapor:
-                        sudah_lapor.add(i)
-                        self.catat(f"{nama} tidak ketemu di rak", True)
-                        self.tangkap(a, "barang-tak-ketemu")
-                    tunda[i] = self.jam.time() + self.cfg["jeda_coba_lagi_macet"]
-                    continue
-            self.status = f"ambil {nama} {ada[i] + 1}/{minta[i]}"
-            self._ketuk_barang(slot[i])
+
+            # Tunggu angkanya berhenti naik. Baru sesudah itu sisanya dianggap ketukan hilang,
+            # supaya tidak kelebihan barang.
             batas = self.jam.time() + self.cfg["tunggu_konfirmasi"]
-            sebelum = ada[i]
             while True:
                 hasil = self._cek(tanda, ada)
-                if hasil is None or hasil[i] > sebelum or self.jam.time() >= batas:
+                if hasil is None or all(hasil[i] >= minta[i] for i in siap):
                     break
-                self.jam.sleep(0.05)
+                if hasil != ada:
+                    ada, batas = hasil, self.jam.time() + self.cfg["tunggu_konfirmasi"]
+                elif self.jam.time() >= batas:
+                    break
+                self.jam.sleep(0.03)
             if hasil is None:
-                ada[i] += 1                 # ketukan terakhir melengkapi pesanan, kertas langsung ganti
+                ada = list(minta) if len(siap) == sum(s < m for s, m in zip(sebelum, minta)) else ada
                 break
             ada = hasil
-            if ada[i] > sebelum:
-                gagal[i] = 0
-                self.jam.sleep(self.cfg["jeda_antar_barang"])
-                continue
-            gagal[i] += 1
-            if gagal[i] < self.cfg["maks_ulang"]:
-                self.catat(f"ketukan {nama} belum masuk, ulang")
-                continue
-            gagal[i] = 0
-            tunda[i] = self.jam.time() + self.cfg["jeda_coba_lagi_macet"]
-            if i not in sudah_lapor:
-                sudah_lapor.add(i)
-                self.catat(f"{nama} tidak mau masuk, kemungkinan stok habis", True)
-                self.tangkap(self.terakhir, "barang-macet")
+            hilang = [i for i in siap if ada[i] < minta[i]]
+            for i in hilang:
+                gagal[i] = 0 if ada[i] > sebelum[i] else gagal[i] + 1
+                if gagal[i] >= self.cfg["maks_ulang"]:
+                    gagal[i] = 0
+                    macet(i, f"{nama[i]} tidak mau masuk, kemungkinan stok habis", "barang-macet")
+            if any(ada[i] > sebelum[i] for i in siap):
+                # Ada yang masuk dan ada yang hilang = terlalu cepat untuk HP ini.
+                if hilang:
+                    self.jeda = min(self.jeda * 1.3, 0.45)
+                    self.catat(f"ada ketukan hilang, jeda jadi {self.jeda:.2f} dtk")
+                else:
+                    self.jeda = max(self.jeda * 0.97, self.cfg["jeda_ketuk"])
 
         if not self.jalan:
             return
         if all(a >= m for a, m in zip(ada, minta)):
             self.selesai += 1
-            self.catat(f"pesanan lengkap (total {self.selesai})")
+            self.catat(f"pesanan lengkap dalam {self.jam.time() - mulai:.1f} dtk "
+                       f"(mulai ketuk {(pertama or mulai) - mulai:.1f} dtk, total {self.selesai})")
             self._setelah_lengkap(tanda)
         else:
             self.gagal += 1
@@ -261,7 +332,7 @@ class Mesin:
                     baru[i] = b["jumlah"][0]
                 if cocok:
                     return baru
-            self.jam.sleep(0.1)
+            self.jam.sleep(0.05)
         return None
 
     def _setelah_lengkap(self, tanda):
@@ -269,7 +340,7 @@ class Mesin:
         self.status = "menunggu pembayaran"
         mulai = self.jam.time()
         while self.jalan and self.jam.time() - mulai < 6:
-            self.jam.sleep(0.4)
+            self.jam.sleep(0.15)
             a, p = self._baca()
             if a is None:
                 return
@@ -341,9 +412,13 @@ class Mesin:
         else:
             self._asing_sejak = None
             self.status = "menunggu pembeli"
-            if p == [] and self.belanja.perlu(a):
-                self.belanja.kerja()
-                return
+            if p == [] and self.jam.time() - self._cek_stok > 3:
+                self._cek_stok = self.jam.time()
+                if self.belanja.perlu(a):
+                    self.belanja.kerja()
+                    return
+                if self._hafalkan_rak(a):
+                    return
         self.jam.sleep(self.cfg["jeda_nganggur"])
 
     def aman(self):

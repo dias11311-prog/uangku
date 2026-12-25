@@ -35,11 +35,11 @@ disimpan ke `/sdcard/WarungBot/` supaya bisa ditambahkan.
 
 ## Setelan
 
-Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_antar_barang": 0.4}`.
+Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketuk": 0.2}`.
 
 | Kunci | Arti |
 |---|---|
-| `jeda_antar_barang` | Jeda setelah barang masuk (detik) |
+| `jeda_ketuk` | Jeda antar ketukan (detik). Naik sendiri kalau ada ketukan hilang |
 | `tahan_ms` | Lama jari menekan. Naikkan ke 120 kalau ketukan sering tidak masuk |
 | `tunggu_konfirmasi` | Batas menunggu angka naik sebelum ketuk ulang (detik) |
 | `restock` | `false` untuk mematikan belanja otomatis |

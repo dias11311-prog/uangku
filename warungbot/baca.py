@@ -106,8 +106,8 @@ class Pembaca:
         self._fx = (sx - self._ix)[..., None].astype(np.float32)
         self._fy = (sy - self._iy)[..., None].astype(np.float32)
 
-    def _tegakkan(self, layar):
-        ix, iy, fx, fy = self._ix, self._iy, self._fx, self._fy
+    def _tegakkan(self, layar, b=slice(None), k=slice(None)):
+        ix, iy, fx, fy = self._ix[b, k], self._iy[b, k], self._fx[b, k], self._fy[b, k]
         g = lambda j, i: layar[j, i].astype(np.float32)
         return (g(iy, ix) * (1 - fx) + g(iy, ix + 1) * fx) * (1 - fy) + \
                (g(iy + 1, ix) * (1 - fx) + g(iy + 1, ix + 1) * fx) * fy
@@ -153,7 +153,19 @@ class Pembaca:
 
     def pesanan(self, layar):
         """None = kertas tidak ada; [] = menunggu pembeli; selain itu daftar baris."""
-        g = self._tegakkan(layar)
+        # Cari letak kertas secara kasar dulu, baru bagian itu saja yang dibaca teliti.
+        kasar = layar[self._iy[::4, ::4], self._ix[::4, ::4]].astype(np.int16)
+        kasar = np.abs(kasar - np.array(KUNING, np.int16)).sum(2) < 60
+        ys = np.where(kasar.sum(1) > 18)[0]
+        if len(ys) < 8 or ys[0] > 17:
+            return None
+        putus = np.where(np.diff(ys) > 6)[0]
+        y1 = ys[putus[0]] if len(putus) else ys[-1]
+        xs = np.where(kasar[ys[0]:y1 + 1].mean(0) > 0.12)[0]
+        if len(xs) < 20:
+            return None
+        k0 = max(0, xs[0] * 4 - 16)
+        g = self._tegakkan(layar, slice(0, y1 * 4 + 24), slice(k0, xs[-1] * 4 + 20))
         beda = np.abs(g - np.array(KUNING, np.float32)).sum(2)
         kuning = beda < 50
         baris = np.where(kuning.sum(1) > 90)[0]
@@ -164,7 +176,7 @@ class Pembaca:
         if atas > 60 or bawah - atas < 40:
             return None
         isi = kuning[atas:bawah + 1].mean(0) > 0.25
-        tengah = POROS[0] - AREA_KERTAS[0]
+        tengah = POROS[0] - AREA_KERTAS[0] - k0
         kiri = kanan = tengah
         # Ikon/tulisan bisa menutup beberapa kolom, jadi celah kecil dilompati.
         while kiri > 6 and isi[kiri - 6:kiri].any():
@@ -273,13 +285,15 @@ class Pembaca:
         bersih = bersih[g[0]:g[-1] + 1]
         return kotak(bersih) if bersih.sum() >= 60 else None
 
-    def rak(self, layar):
+    def rak(self, layar, titik=None):
         """Slot rak yang sudah terbuka: [{potong, x, y, panel}]; x, y = titik ketuk."""
         hasil = []
         for panel, kolom, baris, naik in RAK:
             setengah = min(np.diff(kolom)) // 2 - 3
             for y in baris:
                 for x in kolom:
+                    if titik and titik != (x, y - naik):
+                        continue
                     a = layar[y - 24:y + 38, x - setengah:x + setengah].min(2)
                     if (a[10:40] > PUTIH_AKTIF).sum() < 40:
                         continue
@@ -304,9 +318,20 @@ class Pembaca:
         return skor
 
     def kenali_slot(self, r):
-        """Nama barang di satu slot rak (untuk `warungbot cek`)."""
+        """Nama barang di satu slot rak."""
+        for ambang in AMBANG_HURUF:         # jalur cepat, cukup untuk hampir semua label
+            m = self._tulisan(r["potong"], PUTIH_AKTIF * ambang)
+            nama = self.baca_nama(m) if m is not None else None
+            if nama and self._skor_label(nama, r["potong"]) >= 0.75:
+                return nama
         nilai = sorted(((self._skor_label(n, r["potong"]), n) for n in self.label), reverse=True)
         return nilai[0][1] if nilai[0][0] >= COCOK_LABEL else None
+
+    def masih_cocok(self, nama, layar, titik):
+        """Pastikan slot yang diingat masih berisi barang itu dan sudah terbuka."""
+        for r in self.rak(layar, titik):
+            return self._skor_label(nama, r["potong"]) >= COCOK_LABEL
+        return False
 
     def cari_di_rak(self, baris, rak):
         """Slot rak untuk satu baris pesanan, atau None."""
