@@ -28,16 +28,20 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
 
 - Layani pembeli, termasuk pesanan dua kolom.
 - Pembeli minta ngutang: selalu **Kasih utang**.
-- Restock saat lingkaran stok merah: 15 barang, diskon 10% jadi 20, diskon 15% ke atas jadi 25.
+- Restock begitu ada satu lingkaran stok merah: SEMUA barang dibuat minimal 15, diskon 10% sampai 20,
+  diskon 15% ke atas sampai 25.
   Paling banyak memakai 70% uang. Uang sedikit: tiap barang dapat 10 dulu.
 - Minigame tip: Hitung Kembalian Kilat dan Bungkus Rapi.
 - Adu Warung mode LATIHAN. Mode peringkat mati, nyalakan lewat `adu_peringkat`.
-- Kerja sampingan: nasi kotak, bagi sembako, gosok sajadah, pel Wipol, cuci piring, dan kebun buah.
+- Kerja sampingan: nasi kotak, bagi sembako, gosok sajadah, pel Wipol, cuci piring, telusuri noda, dan kebun buah.
   Hanya yang gratis hari itu, upahnya diterima tanpa iklan.
 - Sehari penuh: ikut kerja sampingan lewat tombol "Ikuti", ke warung 08.10, tutup 18.30, kerja malam
   jam 19.00, pulang, tidur. Jumat tidak ke warung. Joystick hanya menyusuri trotoar.
   Mati/nyala: `warungbot jalan-mati`, `warungbot jalan-nyala`.
-- Sapa warga yang ketemu di jalan, masing-masing sekali sehari.
+- Jam kerja sampingan dicatat dari daftar di kanan atas. Kalau sudah jamnya selagi jaga warung, bot
+  izin keluar warung, kerja, lalu balik jualan.
+- Sapa warga yang ketemu di jalan, masing-masing sekali sehari. Berlaku juga waktu kamu yang jalan
+  (`warungbot jalan-mati`).
 - Sewa kios: pilih bayar nanti (tanpa denda) lalu kirim notifikasi.
 - Energi 38% ke bawah selagi di warung: ngopi, lalu makan mi rebus.
 - Tombol **Buka Warung** ditekan sendiri saat sudah jam buka.
@@ -59,7 +63,7 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 | `tunggu_konfirmasi` | Batas menunggu angka naik sebelum ketuk ulang (detik) |
 | `restock` | `false` untuk mematikan belanja otomatis |
 | `restock_batas` | Dianggap tipis kalau stok segini atau kurang (5) |
-| `restock_jumlah`, `restock_diskon_kecil`, `restock_diskon_besar` | Jumlah beli (15, 20, 25) |
+| `restock_jumlah`, `restock_diskon_kecil`, `restock_diskon_besar` | Stok yang dituju (15, 20, 25) |
 | `restock_maks_persen_uang` | Batas uang sekali belanja (70) |
 | `utang`, `minigame` | `false` untuk tidak menekan popup itu |
 | `adu_peringkat` | `true` supaya bot juga main di mode peringkat |
@@ -69,6 +73,7 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 | `auto_harian` | `false` untuk mematikan jalan otomatis |
 | `jam_berangkat`, `jam_tutup`, `jam_pulang` | Jadwal, contoh `"18.30"` |
 | `jam_kerja_terakhir` | Lewat jam ini tidak mulai kerja malam (19.10) |
+| `izin_kerja`, `jam_izin_terakhir` | Boleh keluar warung untuk kerja sampingan, paling telat jam segini (16.00) |
 | `energi_min_kerja` | Kerja sampingan dilewati di bawah energi segini (30) |
 | `sapa_warga` | `false` untuk tidak menyapa warga |
 | `energi_min_susur` | Mondar-mandir mencari warga hanya di atas energi segini (55) |

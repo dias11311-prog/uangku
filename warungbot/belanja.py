@@ -6,6 +6,7 @@ import re
 
 import numpy as np
 
+from baca import potongan
 from minigame import kuning, potong
 
 KARTU_X = (351, 675, 1000, 1323)
@@ -13,22 +14,22 @@ TIAP = 5                         # tombol +5
 
 
 def rencana(kartu, anggaran, cfg):
-    """Isi "beli" tiap kartu: semua barang tipis dapat minimal dulu, lalu ditambah sesuai anggaran."""
+    """Isi "beli" tiap kartu: semua barang dibuat minimal `restock_jumlah`, yang diskon lebih banyak."""
     pilih = []
     for k in kartu:
         k["beli"] = 0
-        tipis = k["stok"] <= cfg["restock_batas"]
-        if k["qty"] or not (tipis or (k["diskon"] and k["stok"] <= cfg["restock_batas_diskon"])):
-            continue
         n = cfg["restock_jumlah"]
         if k["diskon"]:
             n = cfg["restock_diskon_besar"] if k["diskon"] >= 15 else cfg["restock_diskon_kecil"]
-        k["target"] = min(n, k["maks"] - k["stok"]) // TIAP * TIAP
-        pilih.append((not tipis, k["stok"], len(pilih), k))
-    pilih = [p[-1] for p in sorted(pilih, key=lambda p: p[:3])]
-    for batas in (cfg["restock_minimal"], 10 ** 6):
+        k["target"] = min(n, k["maks"] // TIAP * TIAP)
+        if k["stok"] + k["qty"] < k["target"]:
+            pilih.append(k)
+    pilih.sort(key=lambda k: k["stok"])
+    # Uang pas-pasan: yang paling tipis naik dulu, baru sisanya, terakhir jatah diskon.
+    for batas in (cfg["restock_minimal"], cfg["restock_jumlah"], 10 ** 6):
         for k in pilih:
-            while k["beli"] < min(batas, k["target"]) and k["harga"] * TIAP <= anggaran:
+            while k["stok"] + k["qty"] + k["beli"] < min(batas, k["target"]) and k["harga"] * TIAP <= anggaran and \
+                    k["stok"] + k["qty"] + k["beli"] + TIAP <= k["maks"]:
                 k["beli"] += TIAP
                 anggaran -= k["harga"] * TIAP
     return anggaran
@@ -53,7 +54,24 @@ class Belanja:
         return hasil
 
     def saldo(self, a):
-        return self.m.bawaan.rupiah(potong(a, 1395, 114, 1650, 140).min(2) > 150, "nunito")
+        """Saldo neobank. Kalau DANA sudah aktif, saldo DANA tertulis di sebelah kanannya."""
+        m = potong(a, 1130, 114, 1650, 140).min(2) > 150
+        b = [p for p in potongan(m) if p[2].sum() >= 8]
+        if not b:
+            return None
+        alas = np.median([y + k.shape[0] for _, y, k in b])
+        for x, y, k in b:                               # huruf p dari "Rp" yang paling kiri
+            if y + k.shape[0] < alas + 3 or k.shape[0] < 10:
+                continue
+            awal = akhir = x + k.shape[1]
+            for x2, _, k2 in b:
+                if x2 >= awal:
+                    if x2 - akhir > 11:
+                        break
+                    akhir = x2 + k2.shape[1]
+            s = self.m.bawaan.angka(m[:, awal:akhir], "nunito")
+            return int(s) if s.isdigit() else None
+        return None
 
     def kartu(self, a):
         b, hasil = self.m.bawaan, []
@@ -68,7 +86,7 @@ class Belanja:
                 if y1 - y0 < 44 or y0 < 280:
                     continue
                 s = b.angka(potong(a, x + 126, y0 - 30, x + 310, y0 - 7).max(2) > 130, "nunito", 0.5)
-                s = re.search(r"(\d{1,3})/(\d{2,3})$", s)
+                s = re.search(r"(\d{1,3})/(\d{2,3})$", s) or re.search(r"(\d{1,2})(100)$", s)
                 garis = potong(a, x + 92, y0 - 53, x + 310, y0 - 30)
                 diskon, naik = 0, 0
                 if ((garis[..., 0] > 170) & (garis[..., 1] < 90)).sum() > 150:
@@ -132,14 +150,15 @@ class Belanja:
                     k["qty"] = baru.get((k["x"], round(k["y"] / 12)), k["mau"])
             total += sum(k["beli"] for k in kartu)
             anggaran = sisa
-            # Daftar urut dari stok paling sedikit: berhenti begitu ada yang masih banyak.
-            if max(k["stok"] for k in kartu) > self.m.cfg["restock_batas"]:
+            # Daftar urut dari stok paling sedikit: berhenti begitu semua di halaman ini sudah banyak.
+            if min(k["stok"] for k in kartu) >= self.m.cfg["restock_diskon_besar"]:
                 break
+            lama = a
             self.m.hp.seret(1200, 760, 1200, 400, 600)
             self.m.jam.sleep(1.0)
             a = self.m._frame()
-            if a is None:
-                break
+            if a is None or np.abs(a[330:830:9, 420:1980:9].astype(np.int16) - lama[330:830:9, 420:1980:9]).mean() < 2:
+                break                                   # sudah mentok bawah
         return total
 
     def _tutup(self):

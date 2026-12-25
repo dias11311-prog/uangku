@@ -7,6 +7,7 @@ import os
 
 import numpy as np
 
+import noda
 from baca import kotak, mirip, potongan, ubah_ukuran
 
 iris = lambda a, x0, y0, x1, y1: a[y0:y1, x0:x1].astype(np.int16)
@@ -241,6 +242,41 @@ class Cuci(Pel):
         self.putaran += 1
 
 
+class Noda(Lomba):
+    """Telusuri Noda Baju Ucup: tuang Rinso sekali, lalu usap jejak noda dalam satu tarikan."""
+    judul = ("telusuri",)
+
+    def __init__(self, mesin):
+        super().__init__(mesin)
+        self.terlihat, self.gagal = -1e9, 0
+
+    def kerja(self, a):
+        m = self.m
+        m.status = "kerja sampingan: telusuri noda"
+        if self.cukup(a):
+            self.terlihat = m.jam.time()
+            return
+        kini = m.jam.time()
+        s = self.skor(a)
+        if kini - self.terlihat > 15 or self.gagal >= 4:
+            m.hp.seret(570, 615, 1010, 620, 450)    # Rinso ke baju
+            self.gagal, self.nilai = 0, None
+            m.jam.sleep(0.8)
+            self.terlihat = m.jam.time()
+            return
+        self.terlihat = kini
+        r = noda.rute(a)
+        if not r:
+            m.jam.sleep(0.05)
+            return
+        if s and s == self.nilai:
+            self.gagal += 1
+        elif s:
+            self.gagal, self.nilai = 0, s
+        m.hp.telusuri(r)
+        m.jam.sleep(0.15)
+
+
 class Kebun(Lomba):
     judul = ("kebun",)
     POHON = ((615, 430, 210, 960), (1006, 470, 180, 960), (1394, 470, 180, 960), (1812, 470, 170, 960))
@@ -348,7 +384,7 @@ class Obrolan:
 
     def kenal(self, a):
         self.hasil = None
-        if self.m.cfg["auto_harian"]:
+        if self.m.cfg["auto_harian"] or self.m.cfg["sapa_warga"]:
             for n in ("gratis", "nanti saja", "klik lanjut"):
                 p = self.m.bawaan.cari_judul(a, n, *((40, 6) if n == "klik lanjut" else (75, 12)))
                 if p:
@@ -365,17 +401,23 @@ class Obrolan:
             if b is None or not self.kenal(b):
                 return
             n, p = self.hasil
+        if n == "nanti saja" and not (m.cfg["auto_harian"] or m.harian.ikut or m.harian.baru_menyapa()):
+            m.status = "pilihan cerita, kamu yang pilih"
+            m.jam.sleep(0.5)
+            return
         if n == "nanti saja":
-            t = m.harian.jam_akhir
-            if m.harian.ikut and t:
-                m.harian.tolak["sampai"] = t + 180
-            m.catat("ditolak: harus tonton iklan atau pilihan yang tidak dikenal")
+            if m.harian.ikut:
+                m.harian.coret()            # jatah gratis kerjaan ini sudah habis
+            m.catat("dilewati: harus tonton iklan atau pilihan yang tidak dikenal")
         if n == "gratis" and not m.harian.mau_kerja():
             n, p = "tolak", (1707, 642)         # disapa malah ditawari kerja, padahal bukan waktunya
         if n != "klik lanjut":
             m.harian.ikut = 0.0
+            m.harian.target = None
             m.harian.coba.clear()
-        m.catat("terima kerja sampingan") if n == "gratis" else None
+        if n == "gratis":
+            m.catat("terima kerja sampingan")
+            m.harian.coret()
         m.hp.ketuk(*((1100, 960) if n == "klik lanjut" else p))
         m.jam.sleep(0.35 if n == "klik lanjut" else 1.2)
 
@@ -386,6 +428,12 @@ class Jalan:
 
     def __init__(self, mesin):
         self.m = mesin
+
+    @staticmethod
+    def lapang(a):
+        """Di luar dan tidak tertutup popup: tombol Dukung Kami masih kuning terang."""
+        r = a[38:46:2, 1730:1960:6].reshape(-1, 3)
+        return bool((r[:, 0] > 240).mean() > 0.95 and (r[:, 1] > 195).mean() > 0.95 and (r[:, 2] < 130).mean() > 0.95)
 
     def kenal(self, a):
         b, self.apa = self.m.bawaan, None
@@ -402,9 +450,6 @@ class Jalan:
         if self.apa == "gelap":
             m.status = "pindah tempat"
             m.jam.sleep(0.3)
-        elif not m.cfg["auto_harian"]:
-            m.status = "di luar warung, kamu yang jalan"
-            m.jam.sleep(0.4)
         elif self.apa == "warung":
             m.harian.warung_belum_buka(a)
         else:

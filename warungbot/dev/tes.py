@@ -144,6 +144,7 @@ class GameTiruan:
             self.jam.t += jeda
             self.ketuk(*t)
 
+    def lepas(self): pass
     def game_di_depan(self): return True
     def notifikasi(self, t): pass
     def simpan_publik(self, n, d): pass

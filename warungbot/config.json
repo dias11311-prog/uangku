@@ -23,6 +23,8 @@
   "jam_tutup": "18.30",
   "jam_kerja_terakhir": "19.10",
   "jam_pulang": "20.40",
+  "izin_kerja": true,
+  "jam_izin_terakhir": "16.00",
   "energi_min_kerja": 30,
   "sapa_warga": true,
   "energi_min_susur": 55,
@@ -33,7 +35,6 @@
 
   "restock": true,
   "restock_batas": 5,
-  "restock_batas_diskon": 15,
   "restock_minimal": 10,
   "restock_jumlah": 15,
   "restock_diskon_kecil": 20,

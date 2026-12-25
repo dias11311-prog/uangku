@@ -48,7 +48,7 @@ for nama, f, (x0, y0, x1, y1) in [
         ("kebun", "v_kebun", (358, 88, 556, 126)), ("checkout", "v_checkout", (358, 134, 494, 168)),
         ("bayar?", "v_bayar0", (890, 190, 1110, 232)), ("energi", "v_energi", (800, 36, 1000, 76)),
         ("terima upah", "v_upah", (598, 520, 750, 556)), ("astaghfirullah", "v_maling", (888, 560, 1115, 594)),
-        ("dukung", "v_jalan", (1500, 34, 1642, 66)), ("sunlight", "h_cuci", (494, 88, 846, 116)),
+        ("dukung", "v_jalan", (1500, 34, 1642, 66)), ("sunlight", "h_cuci", (494, 88, 846, 116)), ("telusuri", "h_noda", (494, 88, 905, 121)),
         *((n, f, tuple(v / 1.2 for v in k)) for n, f, k in [        # koordinat 2400x1080
             ("gratis", "h_gratis", (1643, 513, 1935, 554)), ("nanti saja", "h_gratis", (1630, 619, 1785, 665)),
             ("berhenti", "h_masjid", (1979, 343, 2203, 374)), ("bayar nanti", "h_sewa", (999, 780, 1397, 820)),
@@ -94,6 +94,19 @@ for f, (x0, y0, x1, y1), w, s in [
     for c, k in zip(s, ks):
         b = np.asarray(Image.fromarray((k * 255).astype(np.uint8)).resize((max(3, round(H * k.shape[1] / k.shape[0])), H), Image.BOX)) > 127
         simpan("angka", c, b)
+# Angka jam di panel kerja sampingan.
+import baca
+for f, (x0, y0, x1, y1), s in [("h_rumah", (1894, 292, 2020, 320), "19002130"), ("p_wipol", (1884, 292, 2007, 320), "07000900"),
+                               ("h_rumah", (2235, 292, 2312, 320), "35000"), ("p_wipol", (2235, 292, 2312, 320), "40000")]:
+    m = buka(f)[y0:y1, x0:x1].max(2) > (140 if x0 < 2000 else 190)
+    ks = [k for _, _, k in potongan(m) if k.shape[0] >= 13]
+    if len(ks) != len(s):
+        print("LEWAT panel", f, s, len(ks)); continue
+    for c, k in zip(s, ks):
+        simpan("panel", c, np.asarray(Image.fromarray((k * 255).astype(np.uint8)).resize((max(3, round(H * k.shape[1] / k.shape[0])), H), Image.BOX)) > 127)
+for c, t, l, k in baca.Pembaca().angka:            # 6 dan 8 belum pernah kelihatan di panel
+    if c in "68":
+        simpan("panel", c, np.asarray(k) > 0.5)
 out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "bawaan.npz")
 np.savez_compressed(out, **hasil)
 print(sorted(k.split("|")[2] for k in hasil if k.startswith("angka")), os.path.getsize(out))

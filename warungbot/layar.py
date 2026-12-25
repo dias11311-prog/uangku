@@ -28,13 +28,15 @@ class Bawaan:
     def __init__(self, pembaca, berkas=None):
         berkas = berkas or os.path.join(os.path.dirname(os.path.abspath(__file__)), "bawaan.npz")
         self.pembaca = pembaca
-        self.teks, self.kartun, self.judul_ = {}, [], {}
+        self.teks, self.kartun, self.judul_, self.panel = {}, [], {}, []
         with np.load(berkas) as d:
             for k in d.files:
                 jenis, _, nama = k.split("|")
                 a = d[k].astype(np.float32)
                 if jenis == "teks":
                     self.teks[nama] = a
+                elif jenis == "panel":
+                    self.panel.append((nama, *a.shape, a))
                 elif jenis == "sapa":
                     self.sapa = a > 127
                 elif jenis == "judul":
@@ -119,7 +121,7 @@ class Bawaan:
             if k.shape[0] < tinggi * 0.45:
                 continue
             c, skor, _ = Pembaca._paling_mirip(
-                k, self.kartun if font == "kartun" else self.pembaca.angka, 0.45)
+                k, {"kartun": self.kartun, "panel": self.panel}.get(font) or self.pembaca.angka, 0.45)
             s += c if skor >= ambang else "?"
         return s
 
