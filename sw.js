@@ -11,7 +11,6 @@ self.addEventListener('activate', e => {
 self.addEventListener('fetch', e => {
   const req = e.request, url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== location.origin) return;
-  if (url.pathname.startsWith(new URL('berkas/', self.registration.scope).pathname)) return; // Berkas punya sw sendiri
   const isStatic = /\.(woff2|png)$/.test(url.pathname);
   e.respondWith((async () => {
     const cache = await caches.open(CACHE);
