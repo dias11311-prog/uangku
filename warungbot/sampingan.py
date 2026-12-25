@@ -445,11 +445,12 @@ class Kebun(Lomba):
 
 
 class Selipan:
-    """Layar sela yang tombolnya bukan kuning: terima upah dan kabar maling."""
+    """Layar sela yang tombolnya bukan kuning: upah kerja dan kabar maling."""
     nama = "selipan"
 
     def __init__(self, mesin):
         self.m = mesin
+        self.kabar = -1e9
 
     def kenal(self, a):
         b = self.m.bawaan
@@ -469,6 +470,15 @@ class Selipan:
         return self.hasil is not None
 
     def kerja(self, a):
+        if self.hasil[0] == "terima upah" and not self.m.cfg["upah_otomatis"]:
+            # Upah biasa atau tonton iklan untuk 2x: pemain yang memilih.
+            kini = self.m.jam.time()
+            if kini - self.kabar > 10:
+                self.m.catat("kerja selesai, pilih sendiri: terima upah atau tonton iklan 2x", True)
+            self.kabar = kini
+            self.m.status = "upah: kamu yang pilih"
+            self.m.jam.sleep(0.5)
+            return
         self.m.catat(self.hasil[0], "sewa" in self.hasil[0])
         self.m.hp.ketuk(*self.hasil[1])
         self.m.jam.sleep(0.7)

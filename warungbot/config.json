@@ -19,6 +19,7 @@
   "buka_warung": true,
   "sampingan": true,
   "sampingan_kelipatan": 2,
+  "upah_otomatis": false,
   "energi_min": 38,
   "jam_tutup": "18.30",
   "energi_min_kerja": 20,

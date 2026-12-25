@@ -7,6 +7,7 @@ import time
 
 import numpy as np
 
+from angkut import Angkut
 from baca import LEBAR, TINGGI
 from belanja import Belanja
 from harian import Harian
@@ -40,7 +41,7 @@ class Mesin:
         self.belanja = Belanja(self)
         self.harian = Harian(self)
         self.modul = [Popup(self), Kembalian(self), Bungkus(self), Adu(self), Mancing(self),
-                      Pilih(self), Pel(self), Gosok(self), Kebun(self), Cuci(self), Noda(self), Packing(self), Antar(self), Selipan(self),
+                      Pilih(self), Pel(self), Gosok(self), Kebun(self), Cuci(self), Noda(self), Packing(self), Antar(self), Angkut(self), Selipan(self),
                       Obrolan(self), Jalan(self)]
         self.energi = Energi(self)
         self.iklan = Iklan(self)

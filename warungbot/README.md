@@ -33,8 +33,8 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
   Paling banyak memakai 70% uang. Uang sedikit: tiap barang dapat 10 dulu.
 - Minigame tip: Hitung Kembalian Kilat dan Bungkus Rapi.
 - Adu Warung mode LATIHAN. Mode peringkat mati, nyalakan lewat `adu_peringkat`.
-- Kerja sampingan: nasi kotak, bagi sembako, gosok sajadah, pel Wipol, cuci piring, telusuri noda, packing pesanan, antar pesanan, dan kebun buah.
-  Hanya yang gratis hari itu, upahnya diterima tanpa iklan.
+- Kerja sampingan: nasi kotak, bagi sembako, gosok sajadah, pel Wipol, cuci piring, telusuri noda, packing pesanan, antar pesanan, angkut material, dan kebun buah.
+  Hanya yang gratis hari itu. Upahnya kamu yang pilih: terima biasa atau tonton iklan untuk 2x.
 - Jalan TIDAK otomatis: kamu yang menggerakkan Pak Misran, menekan "Ikuti", keluar-masuk warung, dan tidur.
 - Sapa warga: begitu tombol "Sapa" muncul langsung ditekan. Yang sudah diajak ngobrol tidak disapa lagi
   sampai tanggal game berganti, juga setelah bot dimatikan lalu dinyalakan lagi.
@@ -73,6 +73,7 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 | `adu_jeda` | Jeda antar ketukan di Adu Warung (0.35 detik) |
 | `sampingan` | `false` untuk mematikan kerja sampingan |
 | `sampingan_kelipatan` | Berhenti di sekian kali target (2 = bonus penuh) |
+| `upah_otomatis` | `true` supaya bot langsung menerima upah biasa |
 | `energi_min` | Ngopi/makan di energi segini. `0` = mati |
 | `jam_tutup` | Lewat jam ini tombol Buka Warung tidak ditekan (18.30) |
 | `energi_min_kerja` | Tawaran kerja ditolak di bawah energi segini (20) |
@@ -87,6 +88,6 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 
 - Tata letak bergeser: blok TATA LETAK di `baca.py`.
 - Barang baru: tambah nama di `dev/buat_template.py`, jalankan ulang.
-- Alur melayani: `mesin.py`. Minigame: `minigame.py`, `mancing.py`, `sampingan.py`. Sapa warga: `harian.py`. Restock: `belanja.py`. Iklan: `iklan.py`. Akses HP: `hp.py`.
+- Alur melayani: `mesin.py`. Minigame: `minigame.py`, `mancing.py`, `sampingan.py`, `angkut.py`. Sapa warga: `harian.py`. Restock: `belanja.py`. Iklan: `iklan.py`. Akses HP: `hp.py`.
 - Tulisan tombol dan angka: `dev/panen.py`.
 - Tes: `python dev/tes.py <folder screenshot> nunito-700.ttf`
