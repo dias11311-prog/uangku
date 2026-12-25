@@ -32,15 +32,20 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
   Paling banyak memakai 70% uang. Uang sedikit: tiap barang dapat 10 dulu.
 - Minigame tip: Hitung Kembalian Kilat dan Bungkus Rapi.
 - Adu Warung mode LATIHAN. Mode peringkat mati, nyalakan lewat `adu_peringkat`.
-- Kerja sampingan: nasi kotak, bagi sembako, gosok sajadah, pel Wipol, dan kebun buah. Kamu yang
-  jalan ke tempatnya, bot main begitu minigamenya terbuka, lalu menerima upah tanpa iklan.
+- Kerja sampingan: nasi kotak, bagi sembako, gosok sajadah, pel Wipol, cuci piring, dan kebun buah.
+  Hanya yang gratis hari itu, upahnya diterima tanpa iklan.
+- Sehari penuh: ikut kerja sampingan lewat tombol "Ikuti", ke warung 08.10, tutup 18.30, kerja malam
+  jam 19.00, pulang, tidur. Jumat tidak ke warung. Joystick hanya menyusuri trotoar.
+  Mati/nyala: `warungbot jalan-mati`, `warungbot jalan-nyala`.
+- Sapa warga yang ketemu di jalan, masing-masing sekali sehari.
+- Sewa kios: pilih bayar nanti (tanpa denda) lalu kirim notifikasi.
 - Energi 38% ke bawah selagi di warung: ngopi, lalu makan mi rebus.
 - Tombol **Buka Warung** ditekan sendiri saat sudah jam buka.
 - Mancing: mati. Nyalakan lewat `mancing`.
 
 ## Yang belum
 
-Tutup warung, tidur, jalan-jalan, bayar utang lewat DANA, pulsa dan token. Layar yang belum dikenal
+Misi utama (kirim uang), cerita warga, menyeberang ke sawah, bayar utang lewat DANA, pulsa dan token. Layar yang belum dikenal
 disimpan ke `/sdcard/WarungBot/` supaya bisa ditambahkan.
 
 ## Setelan
@@ -61,6 +66,12 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 | `sampingan` | `false` untuk mematikan kerja sampingan |
 | `sampingan_kelipatan` | Berhenti di sekian kali target (2 = bonus penuh) |
 | `energi_min` | Ngopi/makan di energi segini. `0` = mati |
+| `auto_harian` | `false` untuk mematikan jalan otomatis |
+| `jam_berangkat`, `jam_tutup`, `jam_pulang` | Jadwal, contoh `"18.30"` |
+| `jam_kerja_terakhir` | Lewat jam ini tidak mulai kerja malam (19.10) |
+| `energi_min_kerja` | Kerja sampingan dilewati di bawah energi segini (30) |
+| `sapa_warga` | `false` untuk tidak menyapa warga |
+| `energi_min_susur` | Mondar-mandir mencari warga hanya di atas energi segini (55) |
 | `buka_warung` | `false` untuk tidak membuka warung sendiri |
 | `mancing` | `true` supaya bot ikut memancing |
 | `mancing_energi_min` | Berhenti mancing di energi segini (20) |
@@ -71,6 +82,6 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 
 - Tata letak bergeser: blok TATA LETAK di `baca.py`.
 - Barang baru: tambah nama di `dev/buat_template.py`, jalankan ulang.
-- Alur melayani: `mesin.py`. Minigame: `minigame.py`, `mancing.py`, `sampingan.py`. Restock: `belanja.py`. Akses HP: `hp.py`.
+- Alur melayani: `mesin.py`. Minigame: `minigame.py`, `mancing.py`, `sampingan.py`. Jadwal dan jalan: `harian.py`. Restock: `belanja.py`. Akses HP: `hp.py`.
 - Tulisan tombol dan angka: `dev/panen.py`.
 - Tes: `python dev/tes.py <folder screenshot> nunito-700.ttf`

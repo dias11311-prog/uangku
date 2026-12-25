@@ -220,6 +220,27 @@ class Pel(Lomba):
         self.putaran += 1
 
 
+class Cuci(Pel):
+    """Cuci piring Sunlight: isi spons, lalu usap semua yang melambung di atas bak cuci."""
+    judul = ("sunlight",)
+
+    def kerja(self, a):
+        m = self.m
+        m.status = "kerja sampingan: cuci piring"
+        t = self.meter(a)
+        if t is not None:
+            m.hp.tahan(560, 620, round((838 - t) / self.LAJU * 1000))
+            m.jam.sleep(0.25)
+            return
+        if self.cukup(a):
+            return
+        # Piringnya terlalu cepat untuk dibidik satu-satu, jadi seluruh jalurnya disapu.
+        d = (0, 45)[self.putaran % 2]
+        m.hp.seret_banyak([(800, 800 - d, 1700, 590 - d, 170), (1700, 720 - d, 800, 560 - d, 170),
+                           (800, 690 - d, 1700, 800 - d, 170)])
+        self.putaran += 1
+
+
 class Kebun(Lomba):
     judul = ("kebun",)
     POHON = ((615, 430, 210, 960), (1006, 470, 180, 960), (1394, 470, 180, 960), (1812, 470, 170, 960))
@@ -305,27 +326,89 @@ class Selipan:
             p = b.cari_judul(a, "astaghfirullah", 20, 90)
             if p:
                 self.hasil = ("semalam ada maling", p)
+        if not self.hasil and self.m.cfg["auto_harian"]:
+            p = b.cari_judul(a, "bayar nanti", 20, 60)
+            if p:
+                self.hasil = ("sewa kios ditagih, dipilih bayar nanti (tanpa denda)", p)
         return self.hasil is not None
 
     def kerja(self, a):
-        self.m.catat(self.hasil[0])
+        self.m.catat(self.hasil[0], "sewa" in self.hasil[0])
         self.m.hp.ketuk(*self.hasil[1])
+        self.m.harian.diam = self.m.jam.time() + 3      # daftar kerjanya telat diperbarui
         self.m.jam.sleep(0.7)
 
 
+class Obrolan:
+    """Percakapan warga: terima kerja yang gratis, tolak yang minta tonton iklan, lanjutkan sisanya."""
+    nama = "obrolan"
+
+    def __init__(self, mesin):
+        self.m = mesin
+
+    def kenal(self, a):
+        self.hasil = None
+        if self.m.cfg["auto_harian"]:
+            for n in ("gratis", "nanti saja", "klik lanjut"):
+                p = self.m.bawaan.cari_judul(a, n, *((40, 6) if n == "klik lanjut" else (75, 12)))
+                if p:
+                    self.hasil = (n, p)
+                    break
+        return self.hasil is not None
+
+    def kerja(self, a):
+        m, (n, p) = self.m, self.hasil
+        m.status = "ngobrol"
+        if n == "nanti saja":
+            m.jam.sleep(0.5)                # pilihan pertama bisa muncul belakangan
+            b = m._frame()
+            if b is None or not self.kenal(b):
+                return
+            n, p = self.hasil
+        if n == "nanti saja":
+            t = m.harian.jam_akhir
+            if m.harian.ikut and t:
+                m.harian.tolak["sampai"] = t + 180
+            m.catat("ditolak: harus tonton iklan atau pilihan yang tidak dikenal")
+        if n == "gratis" and not m.harian.mau_kerja():
+            n, p = "tolak", (1707, 642)         # disapa malah ditawari kerja, padahal bukan waktunya
+        if n != "klik lanjut":
+            m.harian.ikut = 0.0
+            m.harian.coba.clear()
+        m.catat("terima kerja sampingan") if n == "gratis" else None
+        m.hp.ketuk(*((1100, 960) if n == "klik lanjut" else p))
+        m.jam.sleep(0.35 if n == "klik lanjut" else 1.2)
+
+
 class Jalan:
-    """Pemain sedang jalan-jalan di luar warung: bot tidak ikut campur."""
+    """Di luar warung, warung yang belum buka, dan layar hitam pindah tempat."""
     nama = "jalan"
 
     def __init__(self, mesin):
         self.m = mesin
 
     def kenal(self, a):
-        return self.m.bawaan.cari_judul(a, "dukung", 6, 6, 0) is not None
+        b, self.apa = self.m.bawaan, None
+        if b.cari_judul(a, "dukung", 6, 6, 0) is not None:
+            self.apa = "luar"
+        elif (a[::40, ::40].max(2) < 30).mean() > 0.9:
+            self.apa = "gelap"
+        elif self.m.cfg["auto_harian"] and b.ada_judul(a, "keluar warung"):
+            self.apa = "warung"
+        return self.apa is not None
 
     def kerja(self, a):
-        self.m.status = "di luar warung, kamu yang jalan"
-        self.m.jam.sleep(0.4)
+        m = self.m
+        if self.apa == "gelap":
+            m.status = "pindah tempat"
+            m.jam.sleep(0.3)
+        elif not m.cfg["auto_harian"]:
+            m.status = "di luar warung, kamu yang jalan"
+            m.jam.sleep(0.4)
+        elif self.apa == "warung":
+            m.harian.warung_belum_buka(a)
+        else:
+            m.harian.kerja(a)
 
 
 class Energi:
@@ -333,12 +416,12 @@ class Energi:
 
     def __init__(self, mesin):
         self.m = mesin
-        self.lagi, self.lalu = 0.0, None
+        self.lagi, self.lalu, self.akhir = 0.0, None, None
 
     @staticmethod
-    def persen(a):
-        """Isi bar energi di warung, 0-100. None kalau barnya tidak terlihat."""
-        r = iris(a, 742, 110, 1020, 117).mean(0)
+    def persen(a, luar=False):
+        """Isi bar energi, 0-100. None kalau barnya tidak terlihat. Di luar warung letaknya beda."""
+        r = iris(a, 763, 124, 1041, 131).mean(0) if luar else iris(a, 742, 110, 1020, 117).mean(0)
         w = r[2:8].mean(0)
         if w.max() < 150 or w.max() - w.min() < 90:
             return None

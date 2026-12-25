@@ -35,6 +35,8 @@ class Bawaan:
                 a = d[k].astype(np.float32)
                 if jenis == "teks":
                     self.teks[nama] = a
+                elif jenis == "sapa":
+                    self.sapa = a > 127
                 elif jenis == "judul":
                     n, x, y = nama.split(",")
                     self.judul_[n] = (int(x), int(y), a)
@@ -52,7 +54,12 @@ class Bawaan:
         """Titik tengah tulisan yang letaknya bisa bergeser sedikit, atau None."""
         x, y, t = self.judul_[nama]
         area = abu(layar[max(0, y - dy):y + t.shape[0] + dy, max(0, x - dx):x + t.shape[1] + dx])
-        if area.max() <= terang or cari_teks(area, t) < 0.8:
+        if area.max() <= terang:
+            return None
+        n = cari_teks(area, t)
+        if 0.5 < n < 0.8:                   # pencarian melompat 2 piksel: coba juga posisi ganjil
+            n = max(cari_teks(area[i:, j:], t) for i, j in ((0, 1), (1, 0), (1, 1)))
+        if n < 0.8:
             return None
         return x + t.shape[1] // 2, y + t.shape[0] // 2
 

@@ -21,11 +21,13 @@ class Popup:
 
     def __init__(self, mesin):
         self.m = mesin
-        self.pilih = {"Kasih utang": "utang", "Main!": "minigame", "Lanjut": None, "Buka Warung": "buka_warung"}
+        self.pilih = {"Kasih utang": "utang", "Main!": "minigame", "Lanjut": None, "Buka Warung": "buka_warung", "Mantap!": "auto_harian"}
 
     def kenal(self, a):
         t = self.m.bawaan.tombol(a, list(self.pilih))
         self.hasil = next((x for x in t.items() if self.pilih[x[0]] is None or self.m.cfg[self.pilih[x[0]]]), None)
+        if self.hasil and self.hasil[0] == "Buka Warung" and self.m.harian.sudah_tutup(a):
+            self.hasil = None
         return self.hasil is not None
 
     def kerja(self, a):

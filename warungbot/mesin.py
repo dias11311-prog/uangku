@@ -9,11 +9,12 @@ import numpy as np
 
 from baca import LEBAR, TINGGI
 from belanja import Belanja
+from harian import Harian
 from hp import HPError, png
 from layar import Bawaan
 from mancing import Mancing
 from minigame import Adu, Bungkus, Kembalian, Popup
-from sampingan import Energi, Gosok, Jalan, Kebun, Pel, Pilih, Selipan
+from sampingan import Cuci, Energi, Gosok, Jalan, Kebun, Pel, Obrolan, Pilih, Selipan
 
 UKURAN_TOMBOL = 36     # setengah sisi potongan gambar tombol yang diajarkan
 MAKS_TANGKAPAN = 40
@@ -36,8 +37,10 @@ class Mesin:
         self.tombol = self._muat_tombol()
         self.bawaan = Bawaan(pembaca)
         self.belanja = Belanja(self)
+        self.harian = Harian(self)
         self.modul = [Popup(self), Kembalian(self), Bungkus(self), Adu(self), Mancing(self),
-                      Pilih(self), Pel(self), Gosok(self), Kebun(self), Selipan(self), Jalan(self)]
+                      Pilih(self), Pel(self), Gosok(self), Kebun(self), Cuci(self), Selipan(self),
+                      Obrolan(self), Jalan(self)]
         self.energi = Energi(self)
         self._modul_akhir = None
         self._cek_stok = 0.0
@@ -384,7 +387,8 @@ class Mesin:
             for modul in self.modul:
                 if modul.kenal(a):
                     self._asing_sejak = None
-                    self._modul_akhir = modul
+                    # Popup dan dialog muncul di atas layar jalan, jadi modul itu tidak boleh menempel.
+                    self._modul_akhir = None if modul.nama == "jalan" else modul
                     self.terakhir = a
                     modul.kerja(a)
                     return
@@ -419,6 +423,8 @@ class Mesin:
                 self._cek_stok = self.jam.time()
                 if self.energi.perlu(a):
                     self.energi.kerja()
+                    return
+                if self.harian.tutup(a):
                     return
                 if self.belanja.perlu(a):
                     self.belanja.kerja()

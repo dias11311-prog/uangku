@@ -88,6 +88,7 @@ class HP:
         self._fokus = None
         self._mata, self._jari = Cangkang(), Cangkang()
         self._ukuran = None
+        self._bisa_tahan = None             # Android lama tidak punya `input motionevent`
 
     def _jepret(self):
         if self._ukuran:
@@ -141,6 +142,21 @@ class HP:
         t = threading.Thread(target=self.tahan, args=(x, y, ms), daemon=True)
         t.start()
         return t
+
+    def tuas(self, dx, dy, ms, pusat=(260, 850), jauh=150):
+        """Dorong joystick ke satu arah selama `ms`."""
+        x, y = pusat
+        x2, y2 = int(x + dx * jauh), int(y + dy * jauh)
+        if self._bisa_tahan is None:
+            try:
+                self._bisa_tahan = b"motionevent" in su("input 2>&1 || true")
+            except HPError:
+                self._bisa_tahan = False
+        if self._bisa_tahan:
+            self._input(f"input motionevent DOWN {x} {y}; input motionevent MOVE {x2} {y2}; "
+                        f"sleep {ms / 1000:.2f}; input motionevent UP {x2} {y2}")
+        else:
+            self._input(f"input swipe {x} {y} {x2} {y2} {int(ms * 1.6)}")
 
     def tunggu(self, t):
         t.join(10)

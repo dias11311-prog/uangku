@@ -35,6 +35,18 @@ def muat_setelan():
     return cfg
 
 
+def setel_jalan(nyala):
+    pribadi, isi = os.path.join(FOLDER, "config.json"), {}
+    if os.path.exists(pribadi):
+        with open(pribadi) as f:
+            isi = json.load(f)
+    isi["auto_harian"] = nyala
+    os.makedirs(FOLDER, exist_ok=True)
+    with open(pribadi, "w") as f:
+        json.dump(isi, f, indent=2)
+    print("Jalan otomatis " + ("NYALA" if nyala else "MATI") + ". Jalankan lagi: warungbot")
+
+
 def baca_png(data):
     """Hanya untuk PNG buatan hp.png() (tanpa filter)."""
     l, t = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
@@ -226,6 +238,8 @@ def video():
 def main():
     if sys.argv[1:] == ["video"]:
         return video()
+    if sys.argv[1:] in (["jalan-mati"], ["jalan-nyala"]):
+        return setel_jalan(sys.argv[1] == "jalan-nyala")
     if sys.argv[1:] == ["daftar"]:
         return daftar()
     os.makedirs(FOLDER, exist_ok=True)

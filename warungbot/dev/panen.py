@@ -28,7 +28,12 @@ for nama, f, (x0, y0, x1, y1) in [
         ("Main!", "tip", (1100, 570, 1192, 602)),
         ("Ya, bayar", "bayar", (1176, 624, 1288, 662)), ("Belanja lewat HP", "stok", (1660, 672, 1852, 706)),
         ("Checkout", "toko1", (1532, 718, 1640, 750)), ("Tutup Warung", "stok", (1360, 784, 1462, 858)),
-        ("Buka Warung", "v_buka", (932, 430, 1070, 466)), ("Lanjut", "hasil", (962, 734, 1036, 768)), ("Lanjut#2", "p_selesai", (956, 684, 1042, 720))]:
+        ("Buka Warung", "v_buka", (932, 430, 1070, 466)), ("Lanjut", "hasil", (962, 734, 1036, 768)), ("Lanjut#2", "p_selesai", (956, 684, 1042, 720)),
+        *((n, f, tuple(v / 1.2 for v in k)) for n, f, k in [        # koordinat 2400x1080
+            ("Ikuti", "h_rumah", (2060, 343, 2122, 375)), ("Mantap!", "h_mantap", (1120, 962, 1280, 1008)),
+            ("Masuk warung", "h_masuk", (2022, 936, 2239, 977)), ("Tidur", "h_tidur", (2088, 936, 2171, 977)),
+            ("Keluar rumah", "h_keluar", (2027, 936, 2232, 977)),
+            ("Masuk rumah Pak Misran", "h_mrumah", (1941, 934, 2316, 977))])]:
     a = buka(f)[round(y0 * 1.2):round(y1 * 1.2), round(x0 * 1.2):round(x1 * 1.2)]
     simpan("teks", nama, a.mean(2).round().clip(0, 255).astype(np.uint8))
 
@@ -43,12 +48,23 @@ for nama, f, (x0, y0, x1, y1) in [
         ("kebun", "v_kebun", (358, 88, 556, 126)), ("checkout", "v_checkout", (358, 134, 494, 168)),
         ("bayar?", "v_bayar0", (890, 190, 1110, 232)), ("energi", "v_energi", (800, 36, 1000, 76)),
         ("terima upah", "v_upah", (598, 520, 750, 556)), ("astaghfirullah", "v_maling", (888, 560, 1115, 594)),
-        ("dukung", "v_jalan", (1500, 34, 1642, 66))]:
+        ("dukung", "v_jalan", (1500, 34, 1642, 66)), ("sunlight", "h_cuci", (494, 88, 846, 116)),
+        *((n, f, tuple(v / 1.2 for v in k)) for n, f, k in [        # koordinat 2400x1080
+            ("gratis", "h_gratis", (1643, 513, 1935, 554)), ("nanti saja", "h_gratis", (1630, 619, 1785, 665)),
+            ("berhenti", "h_masjid", (1979, 343, 2203, 374)), ("bayar nanti", "h_sewa", (999, 780, 1397, 820)),
+            ("klik lanjut", "h_klik", (2069, 990, 2240, 1013)), ("keluar warung", "v_tunggu", (1397, 1023, 1583, 1052)),
+            ("kerja kecil", "h_tidur", (2009, 150, 2087, 179)), ("jumat", "h_tidur", (106, 126, 194, 157)),
+            ("di rumah", "h_tidur", (106, 160, 306, 186)), ("di warga", "h_warga", (106, 160, 261, 186)),
+            ("di warung", "h_masuk", (106, 160, 301, 186)), ("di masjid", "h_masjid", (106, 160, 291, 186)),
+            ("di sawah", "v_sawah", (106, 160, 182, 186))])]:
     a = buka(f)[round(y0 * 1.2):round(y1 * 1.2), round(x0 * 1.2):round(x1 * 1.2)].mean(2)
     a = (a - a.min()) * 255 / (a.max() - a.min())
     simpan("judul", f"{nama},{round(x0 * 1.2)},{round(y0 * 1.2)}", a.round().astype(np.uint8))
 
 gelap = lambda a: a.max(2) < 125
+# Awalan "Sapa" pada tombol "Sapa Nenek Sumi".
+from harian import tulisan_tombol
+simpan("sapa", "sapa", (tulisan_tombol(buka("h_warga"), 2133, 957)[:, :52] * 255).astype(np.uint8))
 kuning = lambda a: (a[..., 0] > 190) & (a[..., 1] > 150) & (a[..., 2] < 150)
 hijau = lambda a: (a[..., 1] > 170) & (a[..., 0] < 190) & (a[..., 2] < 190)
 merah = lambda a: (a[..., 0] > 150) & (a[..., 1] < 130)
