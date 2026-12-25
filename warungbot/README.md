@@ -40,8 +40,8 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
   sampai tanggal game berganti, juga setelah bot dimatikan lalu dinyalakan lagi.
 - Iklan yang kamu buka sendiri (misalnya "Potongan harga"): ditunggu sampai garis biru di bawah penuh,
   lalu X aslinya dipencet. Kalau terlempar ke Play Store, bot pencet kembali. X palsu yang digambar di dalam
-  iklan dilewati. Bot tidak memulai iklan dan tidak memencet "Buka toko" atau "Instal": itu klik iklan,
-  jadi kamu yang pencet. X yang bentuknya belum dikenal disimpan sebagai `iklan-tanpa-x`.
+  iklan dilewati. Tanda skip (segitiga + garis, kadang bertulisan "Buka toko") juga dipencet, di kiri maupun
+  kanan. Bot tidak memulai iklan dan tidak memencet "Instal". X yang bentuknya belum dikenal disimpan sebagai `iklan-tanpa-x`.
 - Sewa kios: pilih bayar nanti (tanpa denda) lalu kirim notifikasi.
 - Energi 38% ke bawah selagi di warung: ngopi, lalu makan mi rebus.
 - Tombol **Buka Warung** ditekan sendiri saat sudah jam buka.
