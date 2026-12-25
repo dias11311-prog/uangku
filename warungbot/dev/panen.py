@@ -28,7 +28,7 @@ for nama, f, (x0, y0, x1, y1) in [
         ("Main!", "tip", (1100, 570, 1192, 602)),
         ("Ya, bayar", "bayar", (1176, 624, 1288, 662)), ("Belanja lewat HP", "stok", (1660, 672, 1852, 706)),
         ("Checkout", "toko1", (1532, 718, 1640, 750)), ("Tutup Warung", "stok", (1360, 784, 1462, 858)),
-        ("Lanjut", "hasil", (962, 734, 1036, 768)), ("Lanjut#2", "p_selesai", (956, 684, 1042, 720))]:
+        ("Buka Warung", "v_buka", (932, 430, 1070, 466)), ("Lanjut", "hasil", (962, 734, 1036, 768)), ("Lanjut#2", "p_selesai", (956, 684, 1042, 720))]:
     a = buka(f)[round(y0 * 1.2):round(y1 * 1.2), round(x0 * 1.2):round(x1 * 1.2)]
     simpan("teks", nama, a.mean(2).round().clip(0, 255).astype(np.uint8))
 
@@ -36,7 +36,14 @@ for nama, f, (x0, y0, x1, y1) in [
 for nama, f, (x0, y0, x1, y1) in [
         ("kembalian", "kem1", (496, 90, 886, 120)), ("bungkus", "bungkus", (496, 90, 714, 120)),
         ("mancing", "p_siap", (360, 78, 708, 106)), ("belanja", "toko1", (355, 114, 548, 140)),
-        ("kurir", "bayar", (358, 134, 554, 168)), ("hp", "toko1", (1362, 798, 1475, 825))]:
+        ("kurir", "bayar", (358, 134, 554, 168)), ("hp", "toko1", (1362, 798, 1475, 825)),
+        # dari rekaman layar
+        ("nasi kotak", "v_nasi", (494, 104, 830, 142)), ("sembako", "v_sembako", (494, 104, 794, 142)),
+        ("wipol", "v_wipol", (850, 104, 1036, 142)), ("masjid", "v_masjid", (494, 104, 672, 142)),
+        ("kebun", "v_kebun", (358, 88, 556, 126)), ("checkout", "v_checkout", (358, 134, 494, 168)),
+        ("bayar?", "v_bayar0", (890, 190, 1110, 232)), ("energi", "v_energi", (800, 36, 1000, 76)),
+        ("terima upah", "v_upah", (598, 520, 750, 556)), ("astaghfirullah", "v_maling", (888, 560, 1115, 594)),
+        ("dukung", "v_jalan", (1500, 34, 1642, 66))]:
     a = buka(f)[round(y0 * 1.2):round(y1 * 1.2), round(x0 * 1.2):round(x1 * 1.2)].mean(2)
     a = (a - a.min()) * 255 / (a.max() - a.min())
     simpan("judul", f"{nama},{round(x0 * 1.2)},{round(y0 * 1.2)}", a.round().astype(np.uint8))
@@ -46,6 +53,7 @@ kuning = lambda a: (a[..., 0] > 190) & (a[..., 1] > 150) & (a[..., 2] < 150)
 hijau = lambda a: (a[..., 1] > 170) & (a[..., 0] < 190) & (a[..., 2] < 190)
 merah = lambda a: (a[..., 0] > 150) & (a[..., 1] < 130)
 putih = lambda a: a.min(2) > 200
+skor = lambda a: (a[..., 0] > 200) & (a[..., 1] > 160) & (a[..., 2] < 150)
 for f, (x0, y0, x1, y1), w, s in [
         ("kem1", (650, 735, 715, 770), gelap, "5000"), ("bayar", (956, 306, 1088, 343), kuning, "125000"),
         ("kem1", (674, 623, 764, 656), merah, "15000"),
@@ -55,6 +63,9 @@ for f, (x0, y0, x1, y1), w, s in [
         ("adu2", (456, 102, 538, 132), hijau, "28890"), ("adu2", (1505, 102, 1578, 132), hijau, "21616"),
         ("adu2", (1504, 330, 1543, 349), gelap, "7000"), ("adu2", (1504, 584, 1543, 603), gelap, "4000"),
         ("adu2", (308, 457, 346, 477), gelap, "3500"), ("adu2", (1504, 457, 1543, 477), gelap, "3000"),
+        *((f, (1360, 133, 1533, 193), skor, s) for f, s in [
+            ("v_s13", "13/13"), ("v_s14", "14/15"), ("v_s16", "16/15"), ("v_s17", "17/13"), ("v_s19", "19/15"),
+            ("v_s24", "24/18"), ("v_s3", "2/13"), ("v_s4", "3/15"), ("v_s7", "7/15")]),
         ("utang", (1684, 40, 1768, 88), hijau, None), ("tip", (1684, 40, 1768, 88), hijau, None)]:
     if s is None:
         continue

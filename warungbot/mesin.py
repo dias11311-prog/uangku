@@ -13,6 +13,7 @@ from hp import HPError, png
 from layar import Bawaan
 from mancing import Mancing
 from minigame import Adu, Bungkus, Kembalian, Popup
+from sampingan import Energi, Gosok, Jalan, Kebun, Pel, Pilih, Selipan
 
 UKURAN_TOMBOL = 36     # setengah sisi potongan gambar tombol yang diajarkan
 MAKS_TANGKAPAN = 40
@@ -35,7 +36,9 @@ class Mesin:
         self.tombol = self._muat_tombol()
         self.bawaan = Bawaan(pembaca)
         self.belanja = Belanja(self)
-        self.modul = [Popup(self), Kembalian(self), Bungkus(self), Adu(self), Mancing(self)]
+        self.modul = [Popup(self), Kembalian(self), Bungkus(self), Adu(self), Mancing(self),
+                      Pilih(self), Pel(self), Gosok(self), Kebun(self), Selipan(self), Jalan(self)]
+        self.energi = Energi(self)
         self._modul_akhir = None
         self._cek_stok = 0.0
         self._slot_kosong = set()           # slot yang isinya bukan barang
@@ -414,6 +417,9 @@ class Mesin:
             self.status = "menunggu pembeli"
             if p == [] and self.jam.time() - self._cek_stok > 3:
                 self._cek_stok = self.jam.time()
+                if self.energi.perlu(a):
+                    self.energi.kerja()
+                    return
                 if self.belanja.perlu(a):
                     self.belanja.kerja()
                     return

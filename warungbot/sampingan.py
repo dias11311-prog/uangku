@@ -1,0 +1,387 @@
+"""Kerja sampingan (nasi kotak, sembako, gosok sajadah, pel Wipol, kebun buah), upah, dan energi.
+
+Koordinat di berkas ini piksel layar 2400x1080. Bot tidak pernah menekan tombol iklan.
+"""
+import json
+import os
+
+import numpy as np
+
+from baca import kotak, mirip, potongan, ubah_ukuran
+
+iris = lambda a, x0, y0, x1, y1: a[y0:y1, x0:x1].astype(np.int16)
+
+
+class Lomba:
+    """Dasar minigame berbatas waktu yang judulnya di pojok kiri atas panel."""
+    judul = ()
+
+    def __init__(self, mesin):
+        self.m = mesin
+
+    @property
+    def nama(self):
+        return self.judul[0]
+
+    def kenal(self, a):
+        if not self.m.cfg["sampingan"]:
+            return False
+        return any(self.m.bawaan.ada_judul(a, j) for j in self.judul)
+
+    def skor(self, a):
+        """'7/15' -> (7, 15), None kalau angkanya sedang beranimasi."""
+        r = iris(a, 1632, 160, 1840, 232)
+        s = self.m.bawaan.angka((r[..., 0] > 200) & (r[..., 1] > 160) & (r[..., 2] < 150))
+        ada, _, minta = s.partition("/")
+        return (int(ada), int(minta)) if ada.isdigit() and minta.isdigit() else None
+
+    def cukup(self, a):
+        """Target sudah dikali sekian? Bonus tip penuh didapat di 2x."""
+        s = self.skor(a)
+        if s and s[1] >= 5 and s[1] * self.m.cfg["sampingan_kelipatan"] <= s[0] < 200:
+            self.m.status = f"{self.nama}: {s[0]}/{s[1]}, bonus sudah didapat"
+            self.m.jam.sleep(0.4)
+            return True
+        return False
+
+
+class Pilih(Lomba):
+    """Klik tulisan di kanan yang sama dengan kartu di kiri."""
+    judul = ("nasi kotak", "sembako")
+    BARIS = (408, 560, 712, 864)
+
+    def __init__(self, mesin):
+        super().__init__(mesin)
+        self.akhir, self.kapan = None, 0.0
+
+    def baca(self, a):
+        """(baris yang cocok, tanda soal) atau None kalau kartunya belum berhenti."""
+        # Kartu sedang meluncur masuk: tepi kanannya belum di tempatnya.
+        r = iris(a, 640, 600, 1090, 700)
+        krem = (r.min(2) > 200).mean(0) > 0.5
+        x = np.where(krem)[0]
+        if not len(x) or min(abs(x[-1] + 640 - t) for t in (1019, 1079)) > 8:
+            return None
+        coklat = (r[..., 0] > 95) & (r[..., 0] < 190) & (r[..., 0] - r[..., 2] > 55) & (r[..., 1] < 130)
+        # Sembako punya foto di kiri nama.
+        k = kotak(coklat[:, 155:] if x[-1] + 640 > 1050 else coklat)
+        if k is None:
+            return None
+        nilai, tulisan = [], []
+        for i, y in enumerate(self.BARIS):
+            l = kotak(iris(a, 1480, y - 27, 1930, y + 27).max(2) < 125)
+            if l is None:
+                return None
+            w = max(6, round(24 * k.shape[1] / k.shape[0]))
+            l24 = ubah_ukuran(l, 24, w)
+            tulisan.append(l24)
+            beda = abs(np.log(k.shape[1] * l.shape[0] / k.shape[0] / l.shape[1]))
+            nilai.append((mirip(ubah_ukuran(k, 24, w), l24) - beda, i))
+        nilai.sort(reverse=True)
+        if nilai[0][0] < 0.55 or nilai[0][0] - nilai[1][0] < 0.15:
+            return None
+        return nilai[0][1], np.concatenate([ubah_ukuran(k, 24, 60).ravel()] + [ubah_ukuran(t, 24, 60).ravel() for t in tulisan])
+
+    def kerja(self, a):
+        m = self.m
+        m.status = "kerja sampingan: " + next((j for j in self.judul if m.bawaan.ada_judul(a, j)), "")
+        if self.cukup(a):
+            return
+        h = self.baca(a)
+        if h is None:
+            m.jam.sleep(0.02)
+            return
+        kini = m.jam.time()
+        # Soal yang sama masih terlihat sesaat setelah diketuk: jangan ketuk dua kali.
+        if self.akhir is not None and kini - self.kapan < 1.0 and mirip(self.akhir, h[1]) > 0.93:
+            m.jam.sleep(0.02)
+            return
+        m.hp.ketuk(1720, self.BARIS[h[0]])
+        self.akhir, self.kapan = h[1], m.jam.time()
+
+
+class Gosok(Lomba):
+    judul = ("masjid",)
+    PARKIR = (1200, 945)
+
+    def __init__(self, mesin):
+        super().__init__(mesin)
+        self.berkas = os.path.join(mesin.folder, "gosok.json")
+        try:
+            with open(self.berkas) as f:
+                self.kali = min(6, max(2, int(json.load(f))))
+        except (OSError, ValueError, TypeError):
+            self.kali = 3
+        self.akhir = (0, 0.0)
+
+    def kenal(self, a):
+        # "BERSIH-BERSIH MASJID" juga awalan judul minigame Wipol.
+        return super().kenal(a) and not self.m.bawaan.ada_judul(a, "wipol")
+
+    @staticmethod
+    def noda(a):
+        """Titik tengah tiap noda di sajadah, dari kiri ke kanan. None kalau sajadahnya belum pas."""
+        r = iris(a, 700, 408, 1704, 868)[::4, ::4].astype(np.float32)
+        t = np.median(r.reshape(-1, 3), 0)
+        w = int(t.argmax())
+        sisi = iris(a, 640, 500, 668, 800).mean((0, 1)), iris(a, 1740, 500, 1770, 800).mean((0, 1))
+        if t.max() - t.min() < 45 or any(s.min() < 130 for s in sisi):
+            return None
+        lain = [i for i in range(3) if i != w]
+        jenuh = (r[..., w] - r[..., lain].max(2)) / (r.max(2) + 1)
+        dasar = np.median(jenuh)
+        emas = (r[..., 0] > 165) & (r[..., 1] > 125)
+        if w == 0:                          # sajadah merah: noda kelihatan dari hijau yang naik
+            m = (r[..., 1] - r[..., 2] > 12) | (jenuh < dasar * 0.6)
+        else:
+            m = jenuh < dasar * 0.35
+        m &= ~emas & (r.max(2) < 160)
+        # Buang garis tipis: yang dihitung hanya bidang penuh.
+        p = np.pad(m, 2).astype(np.int32).cumsum(0).cumsum(1)
+        isi = p[4:, 4:] - p[:-4, 4:] - p[4:, :-4] + p[:-4, :-4]
+        m = m & (np.pad(isi, ((0, 1), (0, 1)))[:m.shape[0], :m.shape[1]] >= 12)
+        hasil = []
+        for x, y, b in potongan(m):
+            if b.sum() >= 60:
+                ys, xs = np.nonzero(b)
+                # Dua noda yang menempel: gosok dua titik.
+                n = 2 if b.shape[1] > 40 or b.shape[0] > 40 else 1
+                urut = np.argsort(xs if b.shape[1] >= b.shape[0] else ys)
+                for g in np.array_split(urut, n):
+                    hasil.append((int(700 + 4 * (x + xs[g].mean())), int(408 + 4 * (y + ys[g].mean()))))
+        return sorted(hasil)
+
+    def kerja(self, a):
+        m = self.m
+        m.status = "kerja sampingan: gosok sajadah"
+        if self.cukup(a):
+            return
+        n = self.noda(a)
+        if not n:
+            m.jam.sleep(0.03)
+            return
+        # Banyaknya gosokan menyesuaikan: masih ada sisa = tambah.
+        kini = m.jam.time()
+        if kini - self.akhir[1] < 1.2 and self.akhir[0]:
+            if len(n) >= self.akhir[0] and self.kali < 6:
+                self.kali += 1
+                with open(self.berkas, "w") as f:
+                    json.dump(self.kali, f)
+        garis = []
+        for x, y in n[:6]:
+            for i in range(self.kali):
+                d = 62 if i % 2 == 0 else -62
+                dy = (-18, 18, 0)[i % 3]
+                garis.append((x - d, y + dy, x + d, y - dy, 90))
+        garis.append((*garis[-1][2:4], *self.PARKIR, 40))   # sikat jangan menutupi noda
+        m.hp.seret_banyak(garis)
+        self.akhir = (len(n), m.jam.time())
+
+
+class Pel(Lomba):
+    judul = ("wipol",)
+    LAJU = 125                       # piksel meteran per detik
+
+    def __init__(self, mesin):
+        super().__init__(mesin)
+        self.putaran = 0
+
+    @staticmethod
+    def meter(a):
+        """Titik tengah zona hijau meteran Wipol, None kalau meterannya sudah hilang."""
+        r = iris(a, 440, 600, 466, 826).mean(1)
+        gelap = r.max(1) < 75
+        g = np.where((r[:, 1] - r[:, 0] > 45) & (r[:, 1] > 90))[0]
+        if gelap.mean() < 0.4 or len(g) < 20:
+            return None
+        return 600 + (g[0] + g[-1]) / 2
+
+    def kerja(self, a):
+        m = self.m
+        m.status = "kerja sampingan: pel Wipol"
+        t = self.meter(a)
+        if t is not None:
+            self.putaran = 0
+            m.hp.tahan(560, 620, round((818 - t) / self.LAJU * 1000))
+            m.jam.sleep(0.25)
+            return
+        # Kepala pel lebar mendatar, jadi sapuan tegak lurus menutup lantai paling cepat.
+        geser = (0, 75, 38, 110)[self.putaran % 4]
+        garis, bawah = [], False
+        for x in range(790 + geser, 1960, 150):
+            garis.append((x, 940, x, 345, 200) if bawah else (x, 345, x, 940, 200))
+            bawah = not bawah
+        if self.putaran % 2:
+            garis += [(730, y, 1950, y, 260) for y in (365, 640, 930)]
+        m.hp.seret_banyak(garis[:len(garis) // 2])
+        b = m._frame()
+        if b is not None and self.kenal(b):
+            m.hp.seret_banyak(garis[len(garis) // 2:])
+        self.putaran += 1
+
+
+class Kebun(Lomba):
+    judul = ("kebun",)
+    POHON = ((615, 430, 210, 960), (1006, 470, 180, 960), (1394, 470, 180, 960), (1812, 470, 170, 960))
+    KERANJANG = (1200, 925)
+
+    def __init__(self, mesin):
+        super().__init__(mesin)
+        self.gagal, self.coba, self.kosong = set(), None, 0.0
+
+    @staticmethod
+    def matang(a):
+        """Pohon yang tulisannya kuning ("4/8 matang")."""
+        hasil = []
+        for i, (x, _, _, y) in enumerate(Kebun.POHON):
+            r = iris(a, x - 85, y - 14, x + 85, y + 18)
+            if ((r[..., 0] > 200) & (r[..., 1] > 150) & (r[..., 2] < 120)).sum() > 150:
+                hasil.append(i)
+        return hasil
+
+    @staticmethod
+    def buah(a, pohon):
+        """Titik buah di satu pohon, yang paling besar dan cerah dulu."""
+        x, _, l, _ = Kebun.POHON[pohon]
+        y0, y1 = (400, 560) if pohon == 0 else (430, 760)
+        r = iris(a, x - l, y0, x + l, y1)[::2, ::2]
+        m = (r[..., 0] > r[..., 1] + 22) & (r.max(2) > 95)
+        if pohon == 0:                      # kelapa matang jingga; batang pohon coklat dibuang
+            m &= (r[..., 0] - r[..., 2] > 95) & (r[..., 0] > 170)
+        hasil = []
+        for bx, by, b in potongan(m):
+            if b.sum() < 40 or max(b.shape) > 60:
+                continue
+            ys, xs = np.nonzero(b)
+            w = r[by:by + b.shape[0], bx:bx + b.shape[1]][b]
+            nilai = b.sum() * (w.max(1) - w.min(1)).mean() * w.max(1).mean()
+            hasil.append((nilai, int(x - l + 2 * (bx + xs.mean())), int(y0 + 2 * (by + ys.mean()))))
+        return [(px, py) for _, px, py in sorted(hasil, reverse=True)]
+
+    def dipetik(self, a):
+        r = iris(a, 1330, 160, 1452, 232)
+        s = self.m.bawaan.angka((r[..., 0] > 200) & (r[..., 1] > 160) & (r[..., 2] < 150))
+        return s.partition("/")[0]
+
+    def kerja(self, a):
+        m = self.m
+        m.status = "kebun buah"
+        kini, n = m.jam.time(), self.dipetik(a)
+        if self.coba and self.coba[1] == n:
+            self.gagal.add(self.coba[0])        # tidak masuk keranjang: coba buah lain dulu
+        self.coba = None
+        jauh = lambda p: all(abs(p[0] - q[0]) + abs(p[1] - q[1]) > 40 for q in self.gagal)
+        for i in self.matang(a):
+            for p in self.buah(a, i):
+                if jauh(p):
+                    self.coba, self.kosong = (p, n), 0.0
+                    m.hp.seret(*p, *self.KERANJANG, 260)
+                    m.jam.sleep(0.35)
+                    return
+        if self.gagal:
+            self.gagal.clear()
+        self.kosong = self.kosong or kini
+        if kini - self.kosong > 4:              # tidak ada lagi yang bisa dipetik
+            self.kosong = 0.0
+            m.hp.ketuk(1830, 393)               # Selesai
+        m.jam.sleep(0.4)
+
+
+class Selipan:
+    """Layar sela yang tombolnya bukan kuning: terima upah dan kabar maling."""
+    nama = "selipan"
+
+    def __init__(self, mesin):
+        self.m = mesin
+
+    def kenal(self, a):
+        b = self.m.bawaan
+        self.hasil = None
+        if self.m.cfg["sampingan"]:
+            p = b.cari_judul(a, "terima upah", 70, 30)
+            if p:
+                self.hasil = ("terima upah", p)
+        if not self.hasil:
+            p = b.cari_judul(a, "astaghfirullah", 20, 90)
+            if p:
+                self.hasil = ("semalam ada maling", p)
+        return self.hasil is not None
+
+    def kerja(self, a):
+        self.m.catat(self.hasil[0])
+        self.m.hp.ketuk(*self.hasil[1])
+        self.m.jam.sleep(0.7)
+
+
+class Jalan:
+    """Pemain sedang jalan-jalan di luar warung: bot tidak ikut campur."""
+    nama = "jalan"
+
+    def __init__(self, mesin):
+        self.m = mesin
+
+    def kenal(self, a):
+        return self.m.bawaan.cari_judul(a, "dukung", 6, 6, 0) is not None
+
+    def kerja(self, a):
+        self.m.status = "di luar warung, kamu yang jalan"
+        self.m.jam.sleep(0.4)
+
+
+class Energi:
+    """Ngopi atau makan mi selagi warung sepi. Masing-masing 1x sehari dan memakai stok warung."""
+
+    def __init__(self, mesin):
+        self.m = mesin
+        self.lagi, self.lalu = 0.0, None
+
+    @staticmethod
+    def persen(a):
+        """Isi bar energi di warung, 0-100. None kalau barnya tidak terlihat."""
+        r = iris(a, 742, 110, 1020, 117).mean(0)
+        w = r[2:8].mean(0)
+        if w.max() < 150 or w.max() - w.min() < 90:
+            return None
+        beda = np.where(np.abs(r - w).max(1) > 60)[0]
+        return round(100 * (beda[0] + 4 if len(beda) else 285) / 285)
+
+    def perlu(self, a):
+        batas = self.m.cfg["energi_min"]
+        if not batas or self.m.jam.time() < self.lagi:
+            return False
+        p, lalu = self.persen(a), self.lalu
+        self.lalu = p
+        # Dua kali baca berturut-turut, supaya layar yang sedang memudar tidak menipu.
+        return p is not None and lalu is not None and max(p, lalu) <= batas
+
+    def kerja(self):
+        m, b = self.m, self.m.bawaan
+        self.lagi = m.jam.time() + 600
+        m.status = "isi energi"
+        m.hp.ketuk(860, 100)
+        for _ in range(12):
+            m.jam.sleep(0.25)
+            a = m._frame()
+            if a is not None and b.ada_judul(a, "energi"):
+                break
+        else:
+            return
+        m.jam.sleep(0.4)
+        a = m._frame()
+        if a is None:
+            return
+        for nama, y in (("ngopi", 572), ("makan mi rebus", 688)):
+            w = a[y, 815:835].astype(int).mean(0)
+            if w[0] > 230 and w[1] > 180 and w[2] < 110:
+                m.hp.ketuk(1200, y)
+                m.catat("energi menipis, " + nama, True)
+                break
+        else:
+            m.catat("energi menipis, tapi kopi dan mi hari ini sudah dipakai", True)
+            self.lagi = m.jam.time() + 1800
+        for _ in range(6):
+            m.jam.sleep(0.8)
+            a = m._frame()
+            if a is None or not b.ada_judul(a, "energi"):
+                return
+            m.hp.ketuk(1200, 964)               # Nanti saja

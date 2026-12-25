@@ -151,8 +151,8 @@ class Belanja:
                 return
             if m.pembaca.pesanan(a) is not None:
                 return
-            t = m.bawaan.tombol(a, ["Lanjut", "Ya, bayar"])
-            if "Ya, bayar" in t:
+            t = m.bawaan.tombol(a, ["Lanjut"])
+            if m.bawaan.ada_judul(a, "bayar?"):
                 self._ketuk(767, 642)                   # Batal
             elif "Lanjut" in t:
                 m.hp.ketuk(*t["Lanjut"])
@@ -201,10 +201,18 @@ class Belanja:
             m.catat("restock batal: uang belum cukup atau tidak ada yang perlu dibeli", True)
             return False
         self._ketuk(1585, 735)                          # Checkout
+        if self._tunggu(lambda a: b.ada_judul(a, "checkout")) is None:
+            return False
+        m.jam.sleep(0.3)
+        self._ketuk(1078, 725)                          # Lanjut: Pilih Kurir
         if self._tunggu(lambda a: b.ada_judul(a, "kurir")) is None:
             return False
         m.jam.sleep(0.3)
         self._ketuk(1078, 725)                          # Bayar, kurir pilihan bawaan game
+        if self._tunggu(lambda a: b.ada_judul(a, "bayar?")) is None:
+            return False
+        m.jam.sleep(0.3)
+        self._ketuk(696, 505)                           # neobank, baru tombol bayarnya muncul
         a = self._tunggu(lambda a: "Ya, bayar" in b.tombol(a, ["Ya, bayar"]))
         if a is None:
             return False

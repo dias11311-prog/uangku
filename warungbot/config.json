@@ -14,6 +14,11 @@
   "utang": true,
   "minigame": true,
   "adu_peringkat": false,
+  "buka_warung": true,
+  "sampingan": true,
+  "sampingan_kelipatan": 2,
+  "energi_min": 38,
+  "mancing": false,
   "seret_ms": 200,
   "mancing_energi_min": 20,
   "mancing_geser_detik": 0,
@@ -26,5 +31,5 @@
   "restock_diskon_kecil": 20,
   "restock_diskon_besar": 25,
   "restock_maks_persen_uang": 70,
-  "restock_tunggu_kurir": 1200
+  "restock_tunggu_kurir": 180
 }

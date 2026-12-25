@@ -21,7 +21,7 @@ class Popup:
 
     def __init__(self, mesin):
         self.m = mesin
-        self.pilih = {"Kasih utang": "utang", "Main!": "minigame", "Lanjut": None}
+        self.pilih = {"Kasih utang": "utang", "Main!": "minigame", "Lanjut": None, "Buka Warung": "buka_warung"}
 
     def kenal(self, a):
         t = self.m.bawaan.tombol(a, list(self.pilih))
@@ -62,7 +62,7 @@ class Kembalian:
         self.m = mesin
 
     def kenal(self, a):
-        return self.m.bawaan.judul(a) == "kembalian"
+        return self.m.bawaan.ada_judul(a, "kembalian")
 
     def struk(self, a):
         """Jumlah kembalian, diperiksa silang dengan DIBAYAR - TOTAL."""
@@ -135,7 +135,7 @@ class Bungkus:
         self.m = mesin
 
     def kenal(self, a):
-        return self.m.bawaan.judul(a) == "bungkus"
+        return self.m.bawaan.ada_judul(a, "bungkus")
 
     def baca(self, a):
         """([jenis tiap slot], [[terisi] tiap baris]); jenis 0/1/2 = atas/tengah/bawah, None = kosong."""

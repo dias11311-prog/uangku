@@ -35,7 +35,7 @@ class Mancing:
         self.gagal = 0
 
     def kenal(self, a):
-        return self.m.bawaan.judul(a) == "mancing"
+        return self.m.bawaan.ada_judul(a, "mancing")
 
     # ---------- baca ----------
     @staticmethod
@@ -156,6 +156,10 @@ class Mancing:
 
     def kerja(self, a):
         m = self.m
+        if not m.cfg["mancing"]:
+            m.status = "mancing: kamu yang main (bot tidak ikut)"
+            m.jam.sleep(0.5)
+            return
         m.status = "mancing"
         sudah_lempar = False
         mulai = m.jam.time()

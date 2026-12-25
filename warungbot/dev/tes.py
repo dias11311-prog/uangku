@@ -2,6 +2,7 @@
 
     python tes.py <folder screenshot> nunito-700.ttf
 """
+import json
 import glob, os, random, sys, tempfile
 import multiprocessing as mp
 os.environ["OPENBLAS_NUM_THREADS"] = "1"     # tes sudah paralel per proses
@@ -14,7 +15,7 @@ FOLDER, FONT = sys.argv[1], sys.argv[2]
 NAMA = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "buat_template.py")).read() \
     .split('"""')[3].replace("\n", "|").split("|")
 LATAR = next(np.asarray(Image.open(f).convert("RGB")) for f in sorted(glob.glob(FOLDER + "/*.png")) if "c4dc" in f)
-CFG = dict(mode="klik", tahan_ms=80, jeda_ketuk=.12, tunggu_konfirmasi=.9, maks_ulang=3,
+CFG = dict(json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "config.json"))), mode="klik", tahan_ms=80, jeda_ketuk=.12, tunggu_konfirmasi=.9, maks_ulang=3,
            restock=False, utang=True, minigame=True, jeda_coba_lagi_macet=5, jeda_nganggur=.1, titik_kresek=[1200, 960], paket="x")
 BUKA = {"Mie goreng": (238, 287), "Mie rebus": (418, 287), "Telur": (598, 287), "Ciki": (1620, 287),
         "Permen": (1801, 287), "Biskuit": (1981, 287), "Air mineral": (2161, 287), "Kopi sachet": (1620, 428)}

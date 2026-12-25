@@ -129,6 +129,10 @@ class HP:
     def seret(self, x, y, x2, y2, ms=350):
         self._input(f"input swipe {int(x)} {int(y)} {int(x2)} {int(y2)} {int(ms)}")
 
+    def seret_banyak(self, garis):
+        """Banyak seretan berurutan dalam satu perintah: [(x, y, x2, y2, ms), ...]."""
+        self._input("; ".join("input swipe " + " ".join(str(int(v)) for v in g) for g in garis), 20)
+
     def tahan(self, x, y, ms):
         self._input(f"input swipe {int(x)} {int(y)} {int(x)} {int(y)} {int(ms)}")
 

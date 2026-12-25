@@ -48,6 +48,14 @@ class Bawaan:
         # Layar yang tertutup popup jadi redup: judulnya masih mirip, tapi jangan dianggap aktif.
         return area.max() > 150 and cari_teks(area, t) > 0.8
 
+    def cari_judul(self, layar, nama, dx, dy, terang=150):
+        """Titik tengah tulisan yang letaknya bisa bergeser sedikit, atau None."""
+        x, y, t = self.judul_[nama]
+        area = abu(layar[max(0, y - dy):y + t.shape[0] + dy, max(0, x - dx):x + t.shape[1] + dx])
+        if area.max() <= terang or cari_teks(area, t) < 0.8:
+            return None
+        return x + t.shape[1] // 2, y + t.shape[0] // 2
+
     def judul(self, layar):
         for nama in ("kembalian", "bungkus", "mancing", "belanja", "kurir"):
             if self.ada_judul(layar, nama):

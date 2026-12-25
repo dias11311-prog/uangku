@@ -32,11 +32,15 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
   Paling banyak memakai 70% uang. Uang sedikit: tiap barang dapat 10 dulu.
 - Minigame tip: Hitung Kembalian Kilat dan Bungkus Rapi.
 - Adu Warung mode LATIHAN. Mode peringkat mati, nyalakan lewat `adu_peringkat`.
-- Mancing: buka sendiri minigamenya, bot memancing sampai energi 20%.
+- Kerja sampingan: nasi kotak, bagi sembako, gosok sajadah, pel Wipol, dan kebun buah. Kamu yang
+  jalan ke tempatnya, bot main begitu minigamenya terbuka, lalu menerima upah tanpa iklan.
+- Energi 38% ke bawah selagi di warung: ngopi, lalu makan mi rebus.
+- Tombol **Buka Warung** ditekan sendiri saat sudah jam buka.
+- Mancing: mati. Nyalakan lewat `mancing`.
 
 ## Yang belum
 
-Buka/tutup warung, tidur, bayar utang lewat DANA, pulsa dan token. Layar yang belum dikenal
+Tutup warung, tidur, jalan-jalan, bayar utang lewat DANA, pulsa dan token. Layar yang belum dikenal
 disimpan ke `/sdcard/WarungBot/` supaya bisa ditambahkan.
 
 ## Setelan
@@ -54,6 +58,11 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 | `restock_maks_persen_uang` | Batas uang sekali belanja (70) |
 | `utang`, `minigame` | `false` untuk tidak menekan popup itu |
 | `adu_peringkat` | `true` supaya bot juga main di mode peringkat |
+| `sampingan` | `false` untuk mematikan kerja sampingan |
+| `sampingan_kelipatan` | Berhenti di sekian kali target (2 = bonus penuh) |
+| `energi_min` | Ngopi/makan di energi segini. `0` = mati |
+| `buka_warung` | `false` untuk tidak membuka warung sendiri |
+| `mancing` | `true` supaya bot ikut memancing |
 | `mancing_energi_min` | Berhenti mancing di energi segini (20) |
 | `mancing_geser_detik` | Lemparan kejauhan: isi -0.1. Kurang jauh: 0.1 |
 | `mode` | `klik` atau `seret` |
@@ -62,6 +71,6 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 
 - Tata letak bergeser: blok TATA LETAK di `baca.py`.
 - Barang baru: tambah nama di `dev/buat_template.py`, jalankan ulang.
-- Alur melayani: `mesin.py`. Minigame: `minigame.py`, `mancing.py`. Restock: `belanja.py`. Akses HP: `hp.py`.
+- Alur melayani: `mesin.py`. Minigame: `minigame.py`, `mancing.py`, `sampingan.py`. Restock: `belanja.py`. Akses HP: `hp.py`.
 - Tulisan tombol dan angka: `dev/panen.py`.
 - Tes: `python dev/tes.py <folder screenshot> nunito-700.ttf`
