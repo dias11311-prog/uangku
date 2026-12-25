@@ -11,27 +11,28 @@ from minigame import kuning, potong
 
 KARTU_X = (351, 675, 1000, 1323)
 TIAP = 5                         # tombol +5
+KURANG, TAMBAH, TAMBAH5 = 36, 216, 277   # jarak tombol dari tepi kiri kartu
 
 
 def rencana(kartu, anggaran, cfg):
-    """Isi "beli" tiap kartu: semua barang dibuat minimal `restock_jumlah`, yang diskon lebih banyak."""
+    """Isi "beli" tiap kartu: kekurangannya saja supaya TOTAL stok jadi `restock_jumlah` (diskon lebih banyak)."""
     pilih = []
     for k in kartu:
         k["beli"] = 0
         n = cfg["restock_jumlah"]
         if k["diskon"]:
             n = cfg["restock_diskon_besar"] if k["diskon"] >= 15 else cfg["restock_diskon_kecil"]
-        k["target"] = min(n, k["maks"] // TIAP * TIAP)
+        k["target"] = min(n, k["maks"])
         if k["stok"] + k["qty"] < k["target"]:
             pilih.append(k)
     pilih.sort(key=lambda k: k["stok"])
     # Uang pas-pasan: yang paling tipis naik dulu, baru sisanya, terakhir jatah diskon.
     for batas in (cfg["restock_minimal"], cfg["restock_jumlah"], 10 ** 6):
         for k in pilih:
-            while k["stok"] + k["qty"] + k["beli"] < min(batas, k["target"]) and k["harga"] * TIAP <= anggaran and \
-                    k["stok"] + k["qty"] + k["beli"] + TIAP <= k["maks"]:
-                k["beli"] += TIAP
-                anggaran -= k["harga"] * TIAP
+            kurang = min(batas, k["target"]) - k["stok"] - k["qty"] - k["beli"]
+            n = max(0, min(kurang, anggaran // k["harga"]))
+            k["beli"] += n
+            anggaran -= k["harga"] * n
     return anggaran
 
 
@@ -108,7 +109,8 @@ class Belanja:
         tipis = self.menipis(a)
         self.sudah = {k: t for k, t in self.sudah.items() if k in tipis}
         self.tipis = tipis
-        return any(t not in self.sudah for t in tipis)
+        # Kiriman di jalan belum masuk angka stok: belanja lagi sekarang berarti beli dobel.
+        return bool(tipis) and not self.sudah
 
     def _tunggu(self, syarat, detik=5):
         """Frame pertama yang memenuhi syarat(frame), atau None."""
@@ -136,12 +138,14 @@ class Belanja:
             for k in kartu:
                 k["mau"] = k["qty"] + k["beli"]
             for _ in range(4):
-                kurang = [k for k in kartu if k["qty"] < k["mau"]]
-                if not kurang or not self.m.jalan:
+                beda = [k for k in kartu if k["qty"] != k["mau"]]
+                if not beda or not self.m.jalan:
                     break
-                for k in kurang:
-                    for _ in range((k["mau"] - k["qty"]) // TIAP):
-                        self._ketuk(k["x"] + 277, k["y"])
+                for k in beda:
+                    n = k["mau"] - k["qty"]
+                    tombol = [TAMBAH5] * (n // TIAP) + [TAMBAH] * (n % TIAP) if n > 0 else [KURANG] * -n
+                    for dx in tombol:
+                        self._ketuk(k["x"] + dx, k["y"])
                         self.m.jam.sleep(0.12)
                 self.m.jam.sleep(0.35)
                 a = self.m._frame()
