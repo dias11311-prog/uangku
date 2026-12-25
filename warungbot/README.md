@@ -50,12 +50,14 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
 - Tombol **Buka Warung** ditekan sendiri saat sudah jam buka.
 - Mancing. Bulatan emas/kuning/pink di air diincar duluan, kalau tidak ada baru bayangan hitam.
   Yang emas belum pernah diuji dengan layar asli; layarnya disimpan sebagai `mancing-emas`.
-  Baru jalan di tampilan game yang LAMA (lihat bawah). "Lanjut" di hasil mancing tidak pernah ditekan bot.
+  Begitu tulisan ketuk muncul langsung ditekan. "Lanjut" di hasil mancing tidak pernah ditekan bot.
+  Di tampilan baru, layar bidiknya sudah diukur; layar gigit dan tarik dihitung dari letak lama dan disimpan sebagai
+  `mancing-gigit` / `mancing-tarik` supaya bisa dicek.
 
 ## Yang belum
 
-**Mancing dan kebun buah di tampilan game yang baru (akhir Desember).** Letaknya belum pernah terekam, jadi bot
-diam dan menyimpan layarnya sebagai `mancing-baru` / `kebun-baru`. Kirim rekaman 30 detik supaya bisa dipelajari.
+**Kebun buah di tampilan game yang baru (akhir Desember).** Letaknya belum pernah terekam, jadi bot
+diam dan menyimpan layarnya sebagai `kebun-baru`. Kirim rekaman 30 detik supaya bisa dipelajari.
 
 Misi utama (kirim uang), cerita warga, bayar utang lewat DANA, pulsa dan token. Layar yang belum dikenal
 disimpan ke `/sdcard/WarungBot/` supaya bisa ditambahkan.

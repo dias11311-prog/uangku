@@ -10,11 +10,11 @@ from layar import abu, cari_teks
 
 SKALA, GESER_X, GESER_Y = 1.4035, -486, -289
 # Petunjuk yang dulu dua baris mendorong isi panel lama 22 piksel lebih ke bawah.
-DUA_BARIS = {"sunlight": 22, "telusuri": 22, "angkut": 22}
+DUA_BARIS = {"sunlight": 22, "telusuri": 22, "angkut": 22, "mancing": 35}    # mancing: dari layar bidiknya
 # Panel lama minigame ini ukurannya lain, jadi letak barunya belum diketahui.
-BELUM_DIUKUR = ("mancing", "kebun")
+BELUM_DIUKUR = ("kebun",)
 DIKENAL = ("nasi kotak", "sembako", "wipol", "masjid", "sunlight", "telusuri", "packing", "antar", "angkut",
-           "rengginang") + BELUM_DIUKUR
+           "rengginang", "mancing") + BELUM_DIUKUR
 
 
 def ke_baru(x, y, turun=0):
@@ -28,7 +28,7 @@ class Tampilan:
         self._judul = {n: bawaan.judul_["baru " + n] for n in DIKENAL}
         x0, x1, y0, y1 = 348, 2056, 303, 996
         self._petak = slice(y0, y1), slice(x0, x1)
-        self._iy = {t: np.rint((np.arange(y0, y1) - t) * SKALA + GESER_Y).astype(int).clip(0, 1079) for t in (0, 22)}
+        self._iy = {t: np.rint((np.arange(y0, y1) - t) * SKALA + GESER_Y).astype(int).clip(0, 1079) for t in (0, 22, 35)}
         self._ix = np.rint(np.arange(x0, x1) * SKALA + GESER_X).astype(int).clip(0, 2399)
 
     @staticmethod
@@ -57,13 +57,25 @@ class Tampilan:
         self.akhir = nilai[1]
         return nilai[1]
 
-    def ke_lama(self, a, nama):
-        """Gambar dengan letak lama. Yang tidak dipakai modul dibiarkan hitam."""
+    def ke_lama(self, a, nama, petak=None):
+        """Gambar dengan letak lama. Yang tidak dipakai modul dibiarkan hitam.
+
+        petak: [(y0, y1, x0, x1)] kalau cuma sebagian yang perlu dibaca (menunggu ikan harus cepat).
+        """
         b = np.zeros_like(a)
-        b[self._petak] = a[self._iy[DUA_BARIS.get(nama, 0)]][:, self._ix]
+        iy = self._iy[DUA_BARIS.get(nama, 0)]
+        if petak:
+            ty, tx = self._petak[0].start, self._petak[1].start
+            for y0, y1, x0, x1 in petak:
+                b[y0:y1, x0:x1] = a[iy[y0 - ty:y1 - ty, None], self._ix[None, x0 - tx:x1 - tx]]
+        else:
+            b[self._petak] = a[iy][:, self._ix]
         x, y, t = self.b.judul_[nama]
         b[y:y + t.shape[0], x:x + t.shape[1]] = t[..., None]
-        b[160:232, 1632:1840] = a[40:112, 1689:1897]        # angka "7/14": ukurannya tidak berubah
+        if nama == "mancing":
+            b[290:299, 552:908] = a[87:96, 512:868]         # batang energi, lebarnya tidak berubah
+        else:
+            b[160:232, 1632:1840] = a[40:112, 1689:1897]    # angka "7/14": ukurannya tidak berubah
         return b
 
 

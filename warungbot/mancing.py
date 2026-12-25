@@ -18,7 +18,12 @@ TAHAN = ((0.0, 566), (0.10, 558), (0.16, 548), (0.26, 523), (0.36, 513), (0.46, 
          (0.61, 484), (0.68, 478), (0.75, 466), (0.85, 459), (0.95, 447), (1.05, 442), (1.12, 437), (1.27, 426))
 NAIK, TURUN = 420, 380                              # laju tegangan (px layar asli per detik)
 TEGANG_KIRI, TEGANG_AMAN, TEGANG_KANAN = 925, 1195, 1424
-LEBAR_BIDIK = (508, 545)                            # lebar tulisan "Tahan layar untuk membidik"
+LEBAR_BIDIK = (500, 545)                            # lebar tulisan "Tahan layar untuk membidik"
+
+
+BENTUK = 0.65                                       # kemiripan minimal bulatan ikan di tampilan baru
+# Yang dibaca selagi menunggu ikan: baris tulisan dan panel tegangan. Letaknya bisa geser sedikit.
+PETAK_CEPAT = [(383, 438, 780, 1500), (470, 582, 850, 1430)]
 
 
 class Mancing:
@@ -33,6 +38,7 @@ class Mancing:
         except (OSError, ValueError, KeyError, TypeError):
             self.gain = 1.0
         self.gagal = 0
+        self.foto = {}
         self.incar, self.abaikan = 0, 0.0   # lemparan beruntun ke bulatan emas yang belum kena
 
     def kenal(self, a):
@@ -49,7 +55,7 @@ class Mancing:
         # Yang dihitung lebar tulisan, bukan isinya.
         lebar = lambda m: int(np.ptp(np.where(m.sum(0) > 1)[0])) if (m.sum(0) > 1).sum() > 20 else 0
         e, p = lebar(emas[:, 120:620]), lebar(putih)
-        if 320 < e < 360:
+        if 308 < e < 360:
             return "ketuk"
         if e > 60:
             return "pesan"
@@ -60,13 +66,16 @@ class Mancing:
     @staticmethod
     def tegangan(a):
         """Posisi penanda tegangan senar (x layar asli), None kalau panelnya tidak ada."""
-        r = a[510:542, 850:1430].astype(np.int16)
-        hijau = (r[..., 1] > 170) & (r[..., 0] < 130)
-        merah = (r[..., 0] > 220) & (r[..., 1] < 140) & (r[..., 2] < 150)
-        if hijau.sum() < 1500 or merah.sum() < 800:
-            return None
-        x = np.where((r.min(2) > 215).sum(0) > 20)[0]
-        return 850 + float(x.mean()) if len(x) else None
+        for y in (510, 490, 530, 472, 548):
+            r = a[y:y + 32, 850:1430].astype(np.int16)
+            hijau = (r[..., 1] > 170) & (r[..., 0] < 130)
+            if hijau.sum() < 1500:
+                continue
+            merah = (r[..., 0] > 220) & (r[..., 1] < 140) & (r[..., 2] < 150)
+            x = np.where((r.min(2) > 215).sum(0) > 20)[0]
+            if merah.sum() >= 800 and len(x):
+                return 850 + float(x.mean())
+        return None
 
     @staticmethod
     def energi(a):
@@ -140,6 +149,57 @@ class Mancing:
         return [(x, y) for _, x, y in sorted(hasil, reverse=True)]
 
     @staticmethod
+    def bulatan(a):
+        """Bulatan ikan di tampilan baru: (gelap, istimewa), masing-masing [(x, y)] skala 1600x720.
+
+        Semua bulatan sama besar, jadi dicari lewat bentuknya: piringan rata dikelilingi air (pelampung merah-putih tidak rata). Kemiripannya
+        tidak tergantung siang atau malam. Yang istimewa condong ke kuning/emas atau pink dibanding airnya.
+        """
+        k, x0, y0 = 4, 360, 580
+        b = a[y0:900, x0:1780].astype(np.float32)
+        t, l = b.shape[0] // k, b.shape[1] // k
+        b = b[:t * k, :l * k].reshape(t, k, l, k, 3).mean((1, 3))
+        yy, xx = np.mgrid[-9:10, -9:10]
+        jarak = np.hypot(xx, yy)
+        dalam, luar = jarak < 4.6, (jarak > 6.3) & (jarak < 9)
+        titik = [(y, x, True) for y, x in np.argwhere(dalam)] + [(y, x, False) for y, x in np.argwhere(luar)]
+        n1, n2 = int(dalam.sum()), int(luar.sum())
+        # Isi: r, g, b, terang; dan kuadratnya, supaya kemiripan bentuk bisa dihitung untuk semua letak sekaligus.
+        isi = np.concatenate([b, b.mean(2, keepdims=True)], 2)
+        h, w = t - 18, l - 18
+        s1, s2 = np.zeros((h, w, 4), np.float32), np.zeros((h, w, 4), np.float32)
+        q, q1 = np.zeros((h, w, 4), np.float32), np.zeros((h, w, 4), np.float32)
+        for y, x, d in titik:
+            v = isi[y:y + h, x:x + w]
+            if d:
+                s1 += v
+                q1 += v * v
+            else:
+                s2 += v
+            q += v * v
+        n = n1 + n2
+        ragam = np.maximum(q / n - ((s1 + s2) / n) ** 2, 4)
+        beda = s1 / n1 - s2 / n2
+        mirip = beda * np.sqrt(n1 * n2) / n / np.sqrt(ragam)        # korelasi dengan bentuk piringan, -1..1
+        rata = (q1 / n1 - (s1 / n1) ** 2)[..., :3].max(2) < 500
+        gelap = np.where(rata & (beda[..., 3] < -7), -mirip[..., 3], 0)
+        kuning, pink = beda[..., 0] - beda[..., 2], beda[..., 0] - beda[..., 1]
+        langka = np.where(rata & (beda[..., 0] > 25) & (np.maximum(kuning, pink) > 30), mirip[..., 0], 0)
+        cy, cx = np.mgrid[:h, :w]
+        langka[(y0 + (cy + 9.5) * k > 745) & (np.abs(x0 + (cx + 9.5) * k - 1200) < 400)] = 0   # warna kulit tangan
+
+        def puncak(skor, batas):
+            skor, hasil = skor.copy(), []
+            while len(hasil) < 8:
+                y, x = np.unravel_index(int(skor.argmax()), skor.shape)
+                if skor[y, x] < batas:
+                    return hasil
+                hasil.append(((x0 + (x + 9.5) * k) / S, (y0 + (y + 9.5) * k) / S))
+                skor[max(0, y - 9):y + 10, max(0, x - 9):x + 10] = 0
+            return hasil
+        return puncak(gelap, BENTUK), puncak(langka, BENTUK)
+
+    @staticmethod
     def cincin(a):
         """Titik tengah cincin bidik, atau None."""
         # Hanya di atas gulungan pancing (warnanya mirip).
@@ -153,16 +213,27 @@ class Mancing:
         return None
 
     # ---------- main ----------
+    def simpan(self, a, alasan, kali=1):
+        """Layar mancing mirip semua, jadi dibatasi per alasan, bukan per kemiripan."""
+        if self.m.hp.baru and self.foto.get(alasan, 0) < kali:
+            self.foto[alasan] = self.foto.get(alasan, 0) + 1
+            self.m.tangkap(a, alasan, paksa=True)
+
     def lempar(self, a):
         m, cfg = self.m, self.m.cfg
-        langka = self.istimewa(a) if m.jam.time() >= self.abaikan else []
+        if m.hp.baru:
+            gelap, langka = self.bulatan(a)
+        else:
+            gelap, langka = None, self.istimewa(a)
+        if m.jam.time() < self.abaikan:
+            langka = []
         if langka:
             self.incar += 1
             m.catat("ada bulatan emas/pink, itu yang diincar", self.incar == 1)
             m.tangkap(a, "mancing-emas")
             if self.incar >= 6:             # berkali-kali tidak kena: mungkin bukan ikan
                 self.incar, self.abaikan = 0, m.jam.time() + 90
-        ikan = langka[:1] or self.ikan(a)
+        ikan = langka[:1] or (self.ikan(a) if gelap is None else gelap)
         if not ikan:
             m.jam.sleep(0.3)
             return
@@ -202,17 +273,20 @@ class Mancing:
         m.status = "mancing"
         sudah_lempar = False
         mulai = m.jam.time()
+        cepat = None                        # sesudah melempar cukup baca tulisan dan panel tegangan
         while m.jalan and m.jam.time() - mulai < 120:
             waktu = m.jam.time()
-            a = m._frame()
+            a = m._frame(cepat)
             if a is None or not self.kenal(a):
                 return
             f = self.fase(a)
             if f == "ketuk":
-                m.hp.ketuk(1200, 850)
+                m.hp.ketuk(1200, 850)       # ikan langka lepas dalam sepersekian detik: ketuk dulu, sisanya nanti
+                self.simpan(a, "mancing-gigit")
             elif f == "tarik":
                 self.gagal = self.incar = 0
                 self.tarik(a, waktu)
+                self.simpan(a, "mancing-tarik")
             elif f == "bidik":
                 if sudah_lempar:
                     return                          # satu lemparan selesai, putaran baru
@@ -222,8 +296,11 @@ class Mancing:
                     m.jam.sleep(2)
                     return
                 self.lempar(a)
+                cepat = PETAK_CEPAT
                 self.gagal += 1
                 sudah_lempar = True
                 m.jam.sleep(0.8)
             else:
-                m.jam.sleep(0.03)
+                if f == "pesan" and cepat:
+                    self.simpan(a, "mancing-pesan", 3)      # siapa tahu ini tulisan gigit yang belum dikenal
+                m.jam.sleep(0.005)

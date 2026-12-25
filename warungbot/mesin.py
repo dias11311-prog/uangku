@@ -21,7 +21,7 @@ from sampingan import (Antar, Cuci, Energi, Gosok, Jalan, Kebun, Noda, Obrolan, 
 from tampilan import BELUM_DIUKUR, Jari, Tampilan
 
 class BelumDiukur:
-    """Mancing dan kebun di tampilan baru: letaknya belum pernah terekam, jadi bot tidak asal menekan.
+    """Kebun di tampilan baru: letaknya belum pernah terekam, jadi bot tidak asal menekan.
 
     Layarnya disimpan supaya bisa dipelajari.
     """
@@ -100,12 +100,12 @@ class Mesin:
         self.jalan = not self.jalan
         self.catat("LANJUT" if self.jalan else "JEDA", penting=True)
 
-    def tangkap(self, layar, alasan):
+    def tangkap(self, layar, alasan, paksa=False):
         """Simpan layar yang belum dikenal, tanpa duplikat, untuk memperbarui bot."""
         if self._asli and layar is self._asli[0]:
             layar = self._asli[1]
         kecil = layar[20::60, 20::60].astype(np.int16)
-        if any(np.abs(kecil - k).mean() < 14 for k in self._tangkap_kecil) or \
+        if not paksa and any(np.abs(kecil - k).mean() < 14 for k in self._tangkap_kecil) or \
                 len(self._tangkap_kecil) >= MAKS_TANGKAPAN:
             return
         self._tangkap_kecil.append(kecil)
@@ -181,7 +181,8 @@ class Mesin:
         self.jam.sleep(1.0)
 
     # ---------- layar ----------
-    def _frame(self):
+    def _frame(self, petak=None):
+        """petak: bagian layar (letak lama) yang dibutuhkan, supaya minigame yang buru-buru lebih cepat."""
         a = self.hp.layar()
         self.hp.baru = None
         if a.shape[:2] == (LEBAR, TINGGI):
@@ -191,7 +192,7 @@ class Mesin:
         nama = self.tampilan.nama(a)
         self.hp.baru = self._asli = None
         if nama and nama not in BELUM_DIUKUR:
-            asli, a = a, self.tampilan.ke_lama(a, nama)
+            asli, a = a, self.tampilan.ke_lama(a, nama, petak)
             self.hp.baru, self._asli = nama, (a, asli)
         return a
 
