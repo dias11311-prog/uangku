@@ -14,7 +14,7 @@ from hp import HPError, png
 from layar import Bawaan
 from mancing import Mancing
 from minigame import Adu, Bungkus, Kembalian, Popup
-from sampingan import Cuci, Energi, Gosok, Jalan, Kebun, Noda, Obrolan, Pel, Pilih, Selipan
+from sampingan import Cuci, Energi, Gosok, Jalan, Kebun, Noda, Obrolan, Packing, Pel, Pilih, Selipan
 
 UKURAN_TOMBOL = 36     # setengah sisi potongan gambar tombol yang diajarkan
 MAKS_TANGKAPAN = 40
@@ -39,7 +39,7 @@ class Mesin:
         self.belanja = Belanja(self)
         self.harian = Harian(self)
         self.modul = [Popup(self), Kembalian(self), Bungkus(self), Adu(self), Mancing(self),
-                      Pilih(self), Pel(self), Gosok(self), Kebun(self), Cuci(self), Noda(self), Selipan(self),
+                      Pilih(self), Pel(self), Gosok(self), Kebun(self), Cuci(self), Noda(self), Packing(self), Selipan(self),
                       Obrolan(self), Jalan(self)]
         self.energi = Energi(self)
         self._modul_akhir = None
@@ -430,12 +430,8 @@ class Mesin:
                 if self.energi.perlu(a):
                     self.energi.kerja()
                     return
-                if self.harian.tutup(a):
-                    return
                 if self.belanja.perlu(a):
                     self.belanja.kerja()
-                    return
-                if self.harian.izin(a):
                     return
                 if self._hafalkan_rak(a):
                     return
@@ -444,10 +440,7 @@ class Mesin:
     def aman(self):
         """langkah() yang tidak bisa mematikan bot."""
         try:
-            self.harian.gerak = False
             self.langkah()
-            if not self.harian.gerak:
-                self.hp.lepas()
             self._pesan_error = None
         except HPError as e:
             self.status = "gangguan: " + str(e)

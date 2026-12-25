@@ -35,18 +35,6 @@ def muat_setelan():
     return cfg
 
 
-def setel_jalan(nyala):
-    pribadi, isi = os.path.join(FOLDER, "config.json"), {}
-    if os.path.exists(pribadi):
-        with open(pribadi) as f:
-            isi = json.load(f)
-    isi["auto_harian"] = nyala
-    os.makedirs(FOLDER, exist_ok=True)
-    with open(pribadi, "w") as f:
-        json.dump(isi, f, indent=2)
-    print("Jalan otomatis " + ("NYALA" if nyala else "MATI") + ". Jalankan lagi: warungbot")
-
-
 def baca_png(data):
     """Hanya untuk PNG buatan hp.png() (tanpa filter)."""
     l, t = int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
@@ -175,14 +163,14 @@ def pilih_video():
                     s = os.stat(p)
                 except OSError:
                     continue
-                if s.st_size > 100e6:
+                if s.st_size > 3e6:
                     ketemu.append((s.st_mtime, s.st_size, p))
     ketemu = sorted(ketemu, reverse=True)[:9]
     if not ketemu:
-        sys.exit("Tidak ada video di atas 100 MB. Pastikan izin file Termux sudah diizinkan.")
+        sys.exit("Tidak ada video di atas 3 MB. Pastikan izin file Termux sudah diizinkan.")
     print("\nVideo di HP, paling baru di atas:\n")
     for i, (t, b, p) in enumerate(ketemu, 1):
-        print(f" {i}. {time.strftime('%d-%m %H:%M', time.localtime(t))}  {b / 1e9:.1f} GB  {os.path.basename(p)}")
+        print(f" {i}. {time.strftime('%d-%m %H:%M', time.localtime(t))}  {b / 1e6:.0f} MB  {os.path.basename(p)}")
     pilih = input("\nKetik nomor videonya lalu Enter: ").strip()
     if not pilih.isdigit() or not 1 <= int(pilih) <= len(ketemu):
         sys.exit("Nomornya tidak ada di daftar. Ulangi perintahnya.")
@@ -239,7 +227,7 @@ def main():
     if sys.argv[1:] == ["video"]:
         return video()
     if sys.argv[1:] in (["jalan-mati"], ["jalan-nyala"]):
-        return setel_jalan(sys.argv[1] == "jalan-nyala")
+        sys.exit("Jalan otomatis sudah dihapus, kamu yang jalan. Jalankan saja: warungbot")
     if sys.argv[1:] == ["daftar"]:
         return daftar()
     os.makedirs(FOLDER, exist_ok=True)

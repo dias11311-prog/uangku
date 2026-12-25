@@ -4,7 +4,7 @@ Melayani pembeli otomatis di Warung Life Simulator. Untuk Android root + Termux,
 
 ## Pasang
 
-    curl -fsSL https://raw.githubusercontent.com/dias11311-prog/uangku/claude/funny-pasteur-8bhpkz/warungbot/pasang.sh | bash
+    curl -fsSL https://raw.githubusercontent.com/dias11311-prog/uangku/claude/eloquent-ptolemy-1qi6on/warungbot/pasang.sh | bash
 
 Di game: Pengaturan, pilih cara melayani **Klik** (bukan Seret).
 
@@ -33,23 +33,20 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
   Paling banyak memakai 70% uang. Uang sedikit: tiap barang dapat 10 dulu.
 - Minigame tip: Hitung Kembalian Kilat dan Bungkus Rapi.
 - Adu Warung mode LATIHAN. Mode peringkat mati, nyalakan lewat `adu_peringkat`.
-- Kerja sampingan: nasi kotak, bagi sembako, gosok sajadah, pel Wipol, cuci piring, telusuri noda, dan kebun buah.
+- Kerja sampingan: nasi kotak, bagi sembako, gosok sajadah, pel Wipol, cuci piring, telusuri noda, packing pesanan, dan kebun buah.
   Hanya yang gratis hari itu, upahnya diterima tanpa iklan.
-- Sehari penuh: ikut kerja sampingan lewat tombol "Ikuti", ke warung 08.10, tutup 18.30, kerja malam
-  jam 19.00, pulang, tidur. Jumat tidak ke warung. Joystick hanya menyusuri trotoar.
-  Mati/nyala: `warungbot jalan-mati`, `warungbot jalan-nyala`.
-- Jam kerja sampingan dicatat dari daftar di kanan atas. Kalau sudah jamnya selagi jaga warung, bot
-  izin keluar warung, kerja, lalu balik jualan.
-- Sapa warga yang ketemu di jalan, masing-masing sekali sehari. Berlaku juga waktu kamu yang jalan
-  (`warungbot jalan-mati`).
+- Jalan TIDAK otomatis: kamu yang menggerakkan Pak Misran, menekan "Ikuti", keluar-masuk warung, dan tidur.
+- Sapa warga: begitu tombol "Sapa" muncul langsung ditekan. Yang sudah diajak ngobrol tidak disapa lagi
+  sampai tanggal game berganti, juga setelah bot dimatikan lalu dinyalakan lagi.
 - Sewa kios: pilih bayar nanti (tanpa denda) lalu kirim notifikasi.
 - Energi 38% ke bawah selagi di warung: ngopi, lalu makan mi rebus.
 - Tombol **Buka Warung** ditekan sendiri saat sudah jam buka.
-- Mancing: mati. Nyalakan lewat `mancing`.
+- Mancing. Bulatan emas/kuning/pink di air diincar duluan, kalau tidak ada baru bayangan hitam.
+  Yang emas belum pernah diuji dengan layar asli; layarnya disimpan sebagai `mancing-emas`.
 
 ## Yang belum
 
-Misi utama (kirim uang), cerita warga, menyeberang ke sawah, bayar utang lewat DANA, pulsa dan token. Layar yang belum dikenal
+Misi utama (kirim uang), cerita warga, bayar utang lewat DANA, pulsa dan token. Layar yang belum dikenal
 disimpan ke `/sdcard/WarungBot/` supaya bisa ditambahkan.
 
 ## Setelan
@@ -70,15 +67,11 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 | `sampingan` | `false` untuk mematikan kerja sampingan |
 | `sampingan_kelipatan` | Berhenti di sekian kali target (2 = bonus penuh) |
 | `energi_min` | Ngopi/makan di energi segini. `0` = mati |
-| `auto_harian` | `false` untuk mematikan jalan otomatis |
-| `jam_berangkat`, `jam_tutup`, `jam_pulang` | Jadwal, contoh `"18.30"` |
-| `jam_kerja_terakhir` | Lewat jam ini tidak mulai kerja malam (19.10) |
-| `izin_kerja`, `jam_izin_terakhir` | Boleh keluar warung untuk kerja sampingan, paling telat jam segini (16.00) |
-| `energi_min_kerja` | Kerja sampingan dilewati di bawah energi segini (30) |
+| `jam_tutup` | Lewat jam ini tombol Buka Warung tidak ditekan (18.30) |
+| `energi_min_kerja` | Tawaran kerja ditolak di bawah energi segini (20) |
 | `sapa_warga` | `false` untuk tidak menyapa warga |
-| `energi_min_susur` | Mondar-mandir mencari warga hanya di atas energi segini (55) |
 | `buka_warung` | `false` untuk tidak membuka warung sendiri |
-| `mancing` | `true` supaya bot ikut memancing |
+| `mancing` | `false` supaya bot tidak ikut memancing |
 | `mancing_energi_min` | Berhenti mancing di energi segini (20) |
 | `mancing_geser_detik` | Lemparan kejauhan: isi -0.1. Kurang jauh: 0.1 |
 | `mode` | `klik` atau `seret` |
@@ -87,6 +80,6 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 
 - Tata letak bergeser: blok TATA LETAK di `baca.py`.
 - Barang baru: tambah nama di `dev/buat_template.py`, jalankan ulang.
-- Alur melayani: `mesin.py`. Minigame: `minigame.py`, `mancing.py`, `sampingan.py`. Jadwal dan jalan: `harian.py`. Restock: `belanja.py`. Akses HP: `hp.py`.
+- Alur melayani: `mesin.py`. Minigame: `minigame.py`, `mancing.py`, `sampingan.py`. Sapa warga: `harian.py`. Restock: `belanja.py`. Akses HP: `hp.py`.
 - Tulisan tombol dan angka: `dev/panen.py`.
 - Tes: `python dev/tes.py <folder screenshot> nunito-700.ttf`

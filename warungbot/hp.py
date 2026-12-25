@@ -88,7 +88,6 @@ class HP:
         self._fokus = None
         self._mata, self._jari = Cangkang(), Cangkang()
         self._ukuran = None
-        self._tuas, self._penjaga, self._kunci_tuas = None, None, threading.RLock()
         self._bisa_tahan = None             # Android lama tidak punya `input motionevent`
 
     def _jepret(self):
@@ -103,10 +102,6 @@ class HP:
         return d
 
     def _input(self, perintah, batas=10):
-        self.lepas()                        # dua jari dari `input` saling membatalkan
-        self._kirim(perintah, batas)
-
-    def _kirim(self, perintah, batas=10):
         try:
             self._jari.jalankan(perintah, None, batas)
         except HPError:
@@ -148,7 +143,7 @@ class HP:
         t.start()
         return t
 
-    # ---------- joystick & seretan berbelok ----------
+    # ---------- seretan berbelok ----------
     def _punya_tahan(self):
         if self._bisa_tahan is None:
             try:
@@ -157,45 +152,14 @@ class HP:
                 self._bisa_tahan = False
         return self._bisa_tahan
 
-    def tuas(self, dx, dy, pusat=(260, 850), jauh=150):
-        """Dorong joystick dan biarkan tertahan. Lepas sendiri kalau 2 detik tidak diperbarui."""
-        x, y = pusat
-        if not self._punya_tahan():
-            # Android lama: satu geseran panjang, joystick mentok di pinggir lingkarannya.
-            self._kirim(f"input swipe {x} {y} {int(x + dx * 700)} {int(y + dy * 700)} 1200")
-            return
-        with self._kunci_tuas:
-            lama, self._tuas = self._tuas, (dx, dy, time.time())
-            if lama and lama[:2] == (dx, dy):
-                return
-            x2, y2 = int(x + dx * jauh), int(y + dy * jauh)
-            self._kirim(("" if lama else f"input motionevent DOWN {x} {y}; ") + f"input motionevent MOVE {x2} {y2}")
-        if not self._penjaga:
-            self._penjaga = threading.Thread(target=self._jaga_tuas, daemon=True)
-            self._penjaga.start()
-
-    def _jaga_tuas(self):
-        while True:
-            time.sleep(0.25)
-            t = self._tuas
-            if t and time.time() - t[2] > 2:
-                self.lepas()
-
-    def lepas(self):
-        with self._kunci_tuas:
-            if self._tuas:
-                self._tuas = None
-                self._kirim("input motionevent UP 260 850")
-
     def telusuri(self, titik):
         """Satu usapan yang berbelok mengikuti `titik`."""
-        self.lepas()
         if self._punya_tahan():
             jenis = ["DOWN"] + ["MOVE"] * (len(titik) - 1)
-            self._kirim("; ".join(f"input motionevent {j} {x} {y}" for j, (x, y) in zip(jenis, titik)) +
+            self._input("; ".join(f"input motionevent {j} {x} {y}" for j, (x, y) in zip(jenis, titik)) +
                         f"; input motionevent UP {titik[-1][0]} {titik[-1][1]}", 15)
         else:
-            self._kirim("; ".join(f"input swipe {a[0]} {a[1]} {b[0]} {b[1]} 60" for a, b in zip(titik, titik[1:])), 15)
+            self._input("; ".join(f"input swipe {a[0]} {a[1]} {b[0]} {b[1]} 60" for a, b in zip(titik, titik[1:])), 15)
 
     def tunggu(self, t):
         t.join(10)

@@ -21,7 +21,7 @@ class Popup:
 
     def __init__(self, mesin):
         self.m = mesin
-        self.pilih = {"Kasih utang": "utang", "Main!": "minigame", "Lanjut": None, "Buka Warung": "buka_warung", "Mantap!": "auto_harian"}
+        self.pilih = {"Kasih utang": "utang", "Main!": "minigame", "Lanjut": None, "Buka Warung": "buka_warung", "Mantap!": None}
 
     def kenal(self, a):
         t = self.m.bawaan.tombol(a, list(self.pilih))

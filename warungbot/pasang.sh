@@ -1,7 +1,7 @@
 #!/data/data/com.termux/files/usr/bin/bash
 # Pasang atau update WarungBot. Setelan pribadi di ~/.warungbot tidak disentuh.
 set -e
-CABANG="${WARUNGBOT_CABANG:-claude/funny-pasteur-8bhpkz}"
+CABANG="${WARUNGBOT_CABANG:-claude/eloquent-ptolemy-1qi6on}"
 ASAL="https://raw.githubusercontent.com/dias11311-prog/uangku/$CABANG/warungbot"
 TUJUAN="$HOME/warungbot"
 
@@ -20,7 +20,7 @@ cat > "$PREFIX/bin/warungbot" <<'X'
 #!/data/data/com.termux/files/usr/bin/bash
 if [ "$1" = update ]; then
   # Pemasang terbaru dulu, supaya file baru ikut terunduh.
-  p="$(curl -fsSL https://raw.githubusercontent.com/dias11311-prog/uangku/claude/funny-pasteur-8bhpkz/warungbot/pasang.sh)" || { echo "GAGAL: cek internet"; exit 1; }
+  p="$(curl -fsSL https://raw.githubusercontent.com/dias11311-prog/uangku/claude/eloquent-ptolemy-1qi6on/warungbot/pasang.sh)" || { echo "GAGAL: cek internet"; exit 1; }
   exec bash -c "$p"
 fi
 termux-wake-lock 2>/dev/null || true

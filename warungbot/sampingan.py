@@ -277,6 +277,54 @@ class Noda(Lomba):
         m.jam.sleep(0.15)
 
 
+class Packing(Lomba):
+    """Packing Pesanan Mba Giska: pilih kardus yang pas dengan ukuran barangnya.
+
+    Bayangan di bawah barang cuma punya tiga lebar, satu untuk tiap kardus.
+    """
+    judul = ("packing",)
+    BARIS = (432, 634, 836)                 # tombol KECIL, SEDANG, BESAR
+    TENGAH, LEBAR = 825, (147, 228, 321)
+
+    def __init__(self, mesin):
+        super().__init__(mesin)
+        self.nilai, self.kapan = None, -1e9
+
+    @classmethod
+    def ukuran(cls, a):
+        """0/1/2 = kecil/sedang/besar. None kalau barangnya belum berhenti di tengah."""
+        r = iris(a, 600, 690, 1050, 836)[::2].astype(np.float32)
+        g = r.mean(2)
+        latar = (g[:, 12:36].mean(1) + g[:, -36:-12].mean(1))[:, None] / 2
+        n, hangat = g / (latar + 1), r[..., 0] - r[..., 2]
+        m = (n > 0.70) & (n < 0.81) & (hangat > 20) & (hangat < 55)
+        terbaik = 0, 0
+        for b in m:
+            x = np.where(b)[0]
+            if len(x) >= 24:
+                terbaik = max(terbaik, (int(x[-1] - x[0]) + 1, 600 + int(x[0] + x[-1]) // 2))
+        lebar, tengah = terbaik
+        i = min(range(3), key=lambda i: abs(cls.LEBAR[i] - lebar))
+        return i if abs(cls.LEBAR[i] - lebar) <= 24 and abs(tengah - cls.TENGAH) <= 15 else None
+
+    def kerja(self, a):
+        m = self.m
+        m.status = "kerja sampingan: packing pesanan"
+        if self.cukup(a):
+            return
+        i, s = self.ukuran(a), self.skor(a)
+        if i is None:
+            self.kapan = -1e9               # barang lama sudah pergi
+            m.jam.sleep(0.02)
+            return
+        # Barang yang sama masih kelihatan sesaat setelah diketuk: tunggu angkanya berubah.
+        if m.jam.time() - self.kapan < 1.0 and (s is None or s == self.nilai):
+            m.jam.sleep(0.02)
+            return
+        m.hp.ketuk(1650, self.BARIS[i])
+        self.nilai, self.kapan = s, m.jam.time()
+
+
 class Kebun(Lomba):
     judul = ("kebun",)
     POHON = ((615, 430, 210, 960), (1006, 470, 180, 960), (1394, 470, 180, 960), (1812, 470, 170, 960))
@@ -362,7 +410,7 @@ class Selipan:
             p = b.cari_judul(a, "astaghfirullah", 20, 90)
             if p:
                 self.hasil = ("semalam ada maling", p)
-        if not self.hasil and self.m.cfg["auto_harian"]:
+        if not self.hasil:
             p = b.cari_judul(a, "bayar nanti", 20, 60)
             if p:
                 self.hasil = ("sewa kios ditagih, dipilih bayar nanti (tanpa denda)", p)
@@ -371,7 +419,6 @@ class Selipan:
     def kerja(self, a):
         self.m.catat(self.hasil[0], "sewa" in self.hasil[0])
         self.m.hp.ketuk(*self.hasil[1])
-        self.m.harian.diam = self.m.jam.time() + 3      # daftar kerjanya telat diperbarui
         self.m.jam.sleep(0.7)
 
 
@@ -384,7 +431,7 @@ class Obrolan:
 
     def kenal(self, a):
         self.hasil = None
-        if self.m.cfg["auto_harian"] or self.m.cfg["sapa_warga"]:
+        if self.m.cfg["sampingan"] or self.m.cfg["sapa_warga"]:
             for n in ("gratis", "nanti saja", "klik lanjut"):
                 p = self.m.bawaan.cari_judul(a, n, *((40, 6) if n == "klik lanjut" else (75, 12)))
                 if p:
@@ -395,29 +442,25 @@ class Obrolan:
     def kerja(self, a):
         m, (n, p) = self.m, self.hasil
         m.status = "ngobrol"
+        m.harian.terbuka()
         if n == "nanti saja":
             m.jam.sleep(0.5)                # pilihan pertama bisa muncul belakangan
             b = m._frame()
             if b is None or not self.kenal(b):
                 return
             n, p = self.hasil
-        if n == "nanti saja" and not (m.cfg["auto_harian"] or m.harian.ikut or m.harian.baru_menyapa()):
+        if n == "nanti saja" and not (m.harian.ikut or m.harian.baru_menyapa()):
             m.status = "pilihan cerita, kamu yang pilih"
             m.jam.sleep(0.5)
             return
         if n == "nanti saja":
-            if m.harian.ikut:
-                m.harian.coret()            # jatah gratis kerjaan ini sudah habis
             m.catat("dilewati: harus tonton iklan atau pilihan yang tidak dikenal")
         if n == "gratis" and not m.harian.mau_kerja():
             n, p = "tolak", (1707, 642)         # disapa malah ditawari kerja, padahal bukan waktunya
         if n != "klik lanjut":
             m.harian.ikut = 0.0
-            m.harian.target = None
-            m.harian.coba.clear()
         if n == "gratis":
             m.catat("terima kerja sampingan")
-            m.harian.coret()
         m.hp.ketuk(*((1100, 960) if n == "klik lanjut" else p))
         m.jam.sleep(0.35 if n == "klik lanjut" else 1.2)
 
@@ -441,7 +484,7 @@ class Jalan:
             self.apa = "luar"
         elif (a[::40, ::40].max(2) < 30).mean() > 0.9:
             self.apa = "gelap"
-        elif self.m.cfg["auto_harian"] and b.ada_judul(a, "keluar warung"):
+        elif b.ada_judul(a, "keluar warung"):
             self.apa = "warung"
         return self.apa is not None
 
@@ -451,7 +494,8 @@ class Jalan:
             m.status = "pindah tempat"
             m.jam.sleep(0.3)
         elif self.apa == "warung":
-            m.harian.warung_belum_buka(a)
+            m.status = "di warung, belum buka"
+            m.jam.sleep(0.3)
         else:
             m.harian.kerja(a)
 

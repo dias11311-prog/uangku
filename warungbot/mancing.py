@@ -33,6 +33,7 @@ class Mancing:
         except (OSError, ValueError, KeyError, TypeError):
             self.gain = 1.0
         self.gagal = 0
+        self.incar, self.abaikan = 0, 0.0   # lemparan beruntun ke bulatan emas yang belum kena
 
     def kenal(self, a):
         return self.m.bawaan.ada_judul(a, "mancing")
@@ -108,6 +109,37 @@ class Mancing:
         return hasil
 
     @staticmethod
+    def istimewa(a):
+        """Bulatan emas/kuning/pink di air: [(x, y)] skala 1600x720, yang terbesar dulu.
+
+        Belum pernah ada rekamannya, jadi syaratnya: warnanya mencolok dan dikelilingi air.
+        """
+        k = 4
+        b = a[588:894, 440:1750].astype(np.float32)
+        t, l = b.shape[0] // k, b.shape[1] // k
+        b = b[:t * k, :l * k].reshape(t, k, l, k, 3).mean((1, 3))
+        r, g, u = b[..., 0], b[..., 1], b[..., 2]
+        yy, xx = np.mgrid[:t, :l]
+        tangan = (yy * k + 588 > 765) & (abs(xx * k + 440 - 1230) < 330)
+        emas = (r > 165) & (g > 115) & (r - u > 75) & (g - u > 35)
+        pink = (r > 165) & (r - g > 45) & (u - g > 5)
+        warna = (emas | pink) & ~tangan
+        air = ~tangan & ~warna & (r - u < 45)
+        hasil = []
+        for x, y, p in potongan(warna):
+            h, w = p.shape
+            if not (7 <= w <= 60 and 3 <= h <= 40 and 0.7 < w / h < 6 and p.sum() >= 20):
+                continue
+            y0, y1, x0, x1 = y - 4, y + h + 4, x - 4, x + w + 4
+            if y0 < 0 or x0 < 0 or y1 > t or x1 > l:
+                continue
+            tepi = np.ones((h + 8, w + 8), bool)
+            tepi[3:-3, 3:-3] = False
+            if air[y0:y1, x0:x1][tepi].mean() > 0.85:
+                hasil.append((int(p.sum()), (440 + (x + w / 2) * k) / S, (588 + (y + h / 2) * k) / S))
+        return [(x, y) for _, x, y in sorted(hasil, reverse=True)]
+
+    @staticmethod
     def cincin(a):
         """Titik tengah cincin bidik, atau None."""
         # Hanya di atas gulungan pancing (warnanya mirip).
@@ -123,7 +155,14 @@ class Mancing:
     # ---------- main ----------
     def lempar(self, a):
         m, cfg = self.m, self.m.cfg
-        ikan = self.ikan(a)
+        langka = self.istimewa(a) if m.jam.time() >= self.abaikan else []
+        if langka:
+            self.incar += 1
+            m.catat("ada bulatan emas/pink, itu yang diincar", self.incar == 1)
+            m.tangkap(a, "mancing-emas")
+            if self.incar >= 6:             # berkali-kali tidak kena: mungkin bukan ikan
+                self.incar, self.abaikan = 0, m.jam.time() + 90
+        ikan = langka[:1] or self.ikan(a)
         if not ikan:
             m.jam.sleep(0.3)
             return
@@ -172,7 +211,7 @@ class Mancing:
             if f == "ketuk":
                 m.hp.ketuk(1200, 850)
             elif f == "tarik":
-                self.gagal = 0
+                self.gagal = self.incar = 0
                 self.tarik(a, waktu)
             elif f == "bidik":
                 if sudah_lempar:
