@@ -4,7 +4,7 @@ const ZONA = 'Asia/Jakarta';
 const JAM_PENGINGAT = 8;
 const NAMA_SHEET = 'Paket';
 const KOLOM = ['ID', 'Operator', 'Nama', 'Kuota', 'Harga', 'Dicatat', 'Habis', 'Pengingat terakhir'];
-const SEMBUNYIKAN_SETELAH = 7; // hari sejak habis, paket tidak lagi tampil di /cek
+const SEMBUNYIKAN_SETELAH = 7; // hari sejak habis, paket tidak lagi tampil di Info Status
 
 const OPERATOR = {
   tsel: 'Telkomsel', telkomsel: 'Telkomsel', simpati: 'Telkomsel', byu: 'by.U', 'by.u': 'by.U',
@@ -13,36 +13,51 @@ const OPERATOR = {
 };
 const BULAN = ['jan', 'feb', 'mar', 'apr', 'mei', 'jun', 'jul', 'agu', 'sep', 'okt', 'nov', 'des'];
 
+const TOMBOL = { kuota: '📊 Cek Kuota', status: '📱 Info Status', tambah: '➕ Tambah Paket' };
+const MENU = {
+  keyboard: [[TOMBOL.kuota, TOMBOL.status], [TOMBOL.tambah]], resize_keyboard: true, is_persistent: true
+};
+
+/* Bot pihak ketiga, bukan milik project ini. Ganti atau hapus barisnya kalau botnya mati. */
+const BOT_KUOTA = [
+  ['Telkomsel', 'https://t.me/TELKOMSEL_DIGIPOS_BOT'],
+  ['XL / Axis', 'https://t.me/SIDIVA_XLSMART_BOT'],
+  ['Indosat', 'https://t.me/INDOSAT_ISIMPLE_BOT'],
+  ['Tri', 'https://t.me/TRI_RITA_BOT']
+];
+const PILIHAN_OPERATOR = ['Telkomsel', 'by.U', 'XL', 'Axis', 'Indosat', 'Tri', 'Smartfren'];
+const PILIHAN_HARI = [1, 3, 7, 14, 28, 30];
+
 const BANTUAN = [
-  'Catat paket:',
+  'Pencet tombol di bawah, atau ketik langsung kalau mau lengkap:',
   'tsel 25GB 28 hari 75rb',
-  'xl modem 10GB sampai 20/1 50rb',
-  '',
-  'Wajib: operator dan masa aktif. Nama, kuota, dan harga boleh dilewati.',
-  '',
-  '/cek - lihat semua paket',
-  '/hapus 2 - hapus paket nomor 2',
-  '/bantuan - tampilkan pesan ini'
+  'xl modem 10GB sampai 20/1 50rb'
 ].join('\n');
 
-/* Jalankan sekali dari editor. Aman dijalankan ulang. */
+/* Jalankan dari editor setelah TOKEN dan WEB_URL diisi. Aman dijalankan ulang. */
 function setup() {
   const props = PropertiesService.getScriptProperties();
+  const url = (props.getProperty('WEB_URL') || '').trim();
+  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) {
+    throw new Error('WEB_URL belum benar. Isi dengan URL aplikasi web yang berakhiran /exec.');
+  }
   const bot = telegram('getMe', {});
-  telegram('deleteWebhook', {});
-  telegram('setMyCommands', {
-    commands: [
-      { command: 'cek', description: 'Lihat semua paket' },
-      { command: 'hapus', description: 'Hapus paket, contoh: /hapus 2' },
-      { command: 'bantuan', description: 'Cara pakai' }
-    ]
-  });
   ambilSheet();
+
+  // Apps Script tidak bisa membaca header, jadi kunci webhook dititipkan di URL.
+  let kunci = props.getProperty('KUNCI');
+  if (!kunci) {
+    kunci = Utilities.getUuid();
+    props.setProperty('KUNCI', kunci);
+  }
+  telegram('setWebhook', {
+    url: url + '?k=' + kunci, max_connections: 1, allowed_updates: ['message', 'callback_query']
+  });
+  telegram('setMyCommands', { commands: [{ command: 'menu', description: 'Tampilkan tombol' }] });
 
   ScriptApp.getProjectTriggers().forEach(t => {
     if (['cekPesan', 'kirimPengingat'].includes(t.getHandlerFunction())) ScriptApp.deleteTrigger(t);
   });
-  ScriptApp.newTrigger('cekPesan').timeBased().everyMinutes(1).create();
   ScriptApp.newTrigger('kirimPengingat').timeBased().atHour(JAM_PENGINGAT).everyDays(1).inTimezone(ZONA).create();
 
   if (props.getProperty('CHAT_ID')) {
@@ -54,33 +69,55 @@ function setup() {
   console.log('Buka @' + bot.username + ' di Telegram, lalu kirim:  /start ' + kode);
 }
 
-/* Trigger tiap menit. */
-function cekPesan() {
+/* Jalankan dari editor kalau bot tidak membalas. */
+function periksaWebhook() {
+  const w = telegram('getWebhookInfo', {});
+  console.log('Terpasang: ' + (w.url ? 'ya' : 'tidak') + ', antrean: ' + w.pending_update_count +
+    ', error terakhir: ' + (w.last_error_message || 'tidak ada'));
+}
+
+/* Dipanggil Telegram. Balasannya HtmlService karena ContentService memberi redirect 302 yang dianggap gagal. */
+function doPost(e) {
+  const selesai = HtmlService.createHtmlOutput('ok');
+  const kunci = PropertiesService.getScriptProperties().getProperty('KUNCI');
+  if (!kunci || !e || !e.parameter || e.parameter.k !== kunci) return selesai;
   const lock = LockService.getScriptLock();
-  if (!lock.tryLock(1000)) return;
   try {
-    const props = PropertiesService.getScriptProperties();
-    const updates = telegram('getUpdates', {
-      offset: Number(props.getProperty('OFFSET') || 0), timeout: 0, allowed_updates: ['message']
-    });
-    updates.forEach(u => {
-      // Offset maju lebih dulu supaya satu pesan bermasalah tidak diproses berulang selamanya.
-      props.setProperty('OFFSET', String(u.update_id + 1));
-      if (!u.message || !u.message.text || u.message.chat.type !== 'private') return;
-      const chatId = String(u.message.chat.id);
-      try {
-        const balasan = tanganiPesan(chatId, u.message.text.trim());
-        if (balasan) kirim(chatId, balasan);
-      } catch (e) {
-        console.error(e.message);
-        if (chatId === props.getProperty('CHAT_ID')) {
-          try { kirim(chatId, 'Gagal memproses pesan itu. Cek /cek dulu sebelum mengirim ulang.'); } catch (e2) { console.error(e2.message); }
-        }
-      }
-    });
+    lock.waitLock(20000);
+    prosesUpdate(JSON.parse(e.postData.contents));
+  } catch (err) {
+    console.error(err.message);
   } finally {
     lock.releaseLock();
   }
+  return selesai;
+}
+
+function prosesUpdate(u) {
+  // Telegram mengirim ulang update yang dianggap gagal; tanpa ini paket bisa tercatat dua kali.
+  if (!sekali('u' + u.update_id)) return;
+  const cb = u.callback_query;
+  const pesan = cb ? cb.message : u.message;
+  if (!pesan || pesan.chat.type !== 'private') return;
+  const chatId = String(pesan.chat.id);
+  const pemilik = PropertiesService.getScriptProperties().getProperty('CHAT_ID');
+  try {
+    if (cb) {
+      if (chatId === pemilik) tanganiTombol(chatId, pesan.message_id, cb);
+    } else if (pesan.text) {
+      tanganiPesan(chatId, pesan.text.trim());
+    }
+  } catch (err) {
+    console.error(err.message);
+    if (chatId === pemilik) kirim(chatId, 'Gagal diproses. Lihat Info Status dulu sebelum mengulang.');
+  }
+}
+
+function sekali(kunci) {
+  const cache = CacheService.getScriptCache();
+  if (cache.get(kunci)) return false;
+  cache.put(kunci, '1', 21600);
+  return true;
 }
 
 /* Trigger harian. */
@@ -94,7 +131,7 @@ function kirimPengingat() {
     const perlu = bacaPaket()
       .map(p => ({ p, sisa: selisihHari(kini, p.habis) }))
       .map(x => ({ p: x.p, sisa: x.sisa, tahap: tahapPengingat(x.sisa) }))
-      .filter(x => x.tahap && x.tahap !== x.p.pengingat && x.sisa >= -SEMBUNYIKAN_SETELAH);
+      .filter(x => x.tahap && x.tahap !== x.p.pengingat);
     if (!perlu.length) return;
     kirim(chatId, 'Pengingat paket\n\n' + perlu.map(x => barisPaket(x.p, x.sisa)).join('\n\n'));
     // Ditandai setelah terkirim: kalau Telegram gagal, besok dicoba lagi.
@@ -104,32 +141,75 @@ function kirimPengingat() {
   }
 }
 
+/* Hari H hanya diingatkan kalau pengingat H-1 belum sempat terkirim. */
 function tahapPengingat(sisa) {
-  if (sisa > 3) return '';
-  if (sisa > 1) return 'H-3';
-  return sisa === 1 ? 'H-1' : 'H';
+  if (sisa > 2 || sisa < 0) return '';
+  return sisa === 2 ? 'H-2' : 'H-1';
 }
 
 function tanganiPesan(chatId, teks) {
   const props = PropertiesService.getScriptProperties();
   const pemilik = props.getProperty('CHAT_ID');
-  const [perintah, arg] = teks.toLowerCase().split(/\s+/);
 
   if (!pemilik) {
-    if (perintah !== '/start' || !arg || arg !== props.getProperty('KODE')) return '';
+    const [perintah, kode] = teks.toLowerCase().split(/\s+/);
+    if (perintah !== '/start' || !kode || kode !== props.getProperty('KODE')) return;
     props.setProperty('CHAT_ID', chatId);
     props.deleteProperty('KODE');
-    return 'Terhubung. Bot ini sekarang hanya merespons akunmu.\n\n' + BANTUAN;
+    kirim(chatId, 'Terhubung. Bot ini sekarang hanya merespons akunmu.\n\n' + BANTUAN);
+    return;
   }
-  if (chatId !== pemilik) return '';
+  if (chatId !== pemilik) return;
 
-  if (perintah === '/cek') return daftarPaket();
-  if (perintah === '/hapus') return hapusPaket(arg);
-  if (perintah.startsWith('/')) return BANTUAN;
+  if (teks === TOMBOL.kuota) {
+    kirim(chatId, 'Pilih operator. Botnya terbuka, lalu masukkan nomormu di sana.\n\n' +
+      'Itu bot pihak ketiga: jangan pernah kasih OTP, PIN, atau password.',
+      baris2(BOT_KUOTA.map(([text, url]) => ({ text, url }))));
+  } else if (teks === TOMBOL.status) {
+    const s = infoStatus();
+    kirim(chatId, s.teks, s.tombol);
+  } else if (teks === TOMBOL.tambah) {
+    kirim(chatId, 'Operatornya apa?', baris2(PILIHAN_OPERATOR.map(o => ({ text: o, callback_data: 'op:' + o }))));
+  } else if (teks.startsWith('/')) {
+    kirim(chatId, BANTUAN);
+  } else {
+    const hasil = uraikan(teks, hariIni());
+    kirim(chatId, hasil.error ? hasil.error + '\n\n' + BANTUAN : simpanPaket(hasil));
+  }
+}
 
-  const hasil = uraikan(teks, hariIni());
-  if (hasil.error) return hasil.error + '\n\n' + BANTUAN;
-  return simpanPaket(hasil);
+function tanganiTombol(chatId, pesanId, cb) {
+  // Hanya mematikan ikon loading di tombol; kalau kedaluwarsa, aksinya tetap jalan.
+  try { telegram('answerCallbackQuery', { callback_query_id: cb.id }); } catch (e) { console.error(e.message); }
+  const ganti = (text, tombol) => telegram('editMessageText', {
+    chat_id: chatId, message_id: pesanId, text, reply_markup: tombol || { inline_keyboard: [] }
+  });
+  const [aksi, a, b] = String(cb.data || '').split(':');
+
+  if (aksi === 'op' && PILIHAN_OPERATOR.includes(a)) {
+    ganti(a + ', masa aktifnya berapa hari dari hari ini?\n\nPilihan lain? Ketik misalnya: ' + a.toLowerCase() + ' sampai 20/1',
+      baris2(PILIHAN_HARI.map(h => ({ text: h + ' hari', callback_data: 'hr:' + a + ':' + h }))));
+  } else if (aksi === 'hr' && PILIHAN_OPERATOR.includes(a) && PILIHAN_HARI.includes(Number(b))) {
+    if (!sekali('simpan' + pesanId)) return; // pencet dua kali
+    const kini = hariIni();
+    ganti(simpanPaket({ operator: a, nama: '', kuota: '', harga: '', dicatat: kini, habis: tambahHari(kini, Number(b)) }));
+  } else if (aksi === 'hapus') {
+    const p = cariPaket(a);
+    if (!p) return ganti('Paket itu sudah tidak ada.');
+    ganti('Hapus ' + judul(p) + '?', baris2([
+      { text: 'Ya, hapus', callback_data: 'ya:' + a }, { text: 'Batal', callback_data: 'batal' }
+    ]));
+  } else if (aksi === 'ya') {
+    ganti(hapusPaket(a));
+  } else if (aksi === 'batal') {
+    ganti('Batal, tidak ada yang dihapus.');
+  }
+}
+
+function baris2(tombol) {
+  const inline_keyboard = [];
+  for (let i = 0; i < tombol.length; i += 2) inline_keyboard.push(tombol.slice(i, i + 2));
+  return { inline_keyboard };
 }
 
 function uraikan(teks, kini) {
@@ -213,22 +293,27 @@ function simpanPaket(d) {
   sheet.getRange(sheet.getLastRow() + 1, 1, 1, KOLOM.length).setNumberFormat('@')
     .setValues([[id, d.operator, d.nama, d.kuota, d.harga, d.dicatat, d.habis, ''].map(String)]);
   return 'Tersimpan\n\n' + barisPaket(Object.assign({ id }, d), selisihHari(d.dicatat, d.habis)) +
-    '\n\nTanggalnya beda dengan aplikasi operator? /hapus ' + id + ', lalu catat ulang pakai "sampai tgl/bln".';
+    '\n\nNanti diingatkan H-2 dan H-1.';
 }
 
-function daftarPaket() {
+function infoStatus() {
   const kini = hariIni();
   const aktif = bacaPaket()
     .map(p => ({ p, sisa: selisihHari(kini, p.habis) }))
     .filter(x => x.sisa >= -SEMBUNYIKAN_SETELAH)
     .sort((a, b) => a.sisa - b.sisa);
-  if (!aktif.length) return 'Belum ada paket aktif.\n\n' + BANTUAN;
-  return potong(aktif.map(x => barisPaket(x.p, x.sisa)).join('\n\n'));
+  if (!aktif.length) return { teks: 'Belum ada paket. Pencet ' + TOMBOL.tambah + ' dulu.' };
+  return {
+    teks: aktif.map(x => barisPaket(x.p, x.sisa)).join('\n\n'),
+    tombol: baris2(aktif.slice(0, 50).map(x => ({ text: '🗑 ' + judul(x.p).slice(0, 40), callback_data: 'hapus:' + x.p.id })))
+  };
 }
 
-function hapusPaket(arg) {
-  const p = bacaPaket().find(x => String(x.id) === String(arg || '').replace('#', ''));
-  if (!p) return 'Nomor paketnya tidak ketemu. Lihat nomornya di /cek, lalu kirim misalnya /hapus 2.';
+function cariPaket(id) { return bacaPaket().find(p => String(p.id) === String(id)); }
+
+function hapusPaket(id) {
+  const p = cariPaket(id);
+  if (!p) return 'Paket itu sudah tidak ada.';
   ambilSheet().deleteRow(p.baris);
   return 'Dihapus: ' + judul(p);
 }
@@ -240,7 +325,8 @@ function judul(p) {
 function barisPaket(p, sisa) {
   const status = sisa > 0 ? 'sisa ' + sisa + ' hari' : sisa === 0 ? 'HABIS HARI INI' : 'sudah habis ' + -sisa + ' hari lalu';
   const rinci = [p.kuota, p.harga ? 'Rp' + String(p.harga).replace(/\B(?=(\d{3})+$)/g, '.') : ''].filter(Boolean).join(', ');
-  return judul(p) + '\n' + (rinci ? rinci + '\n' : '') + 'Sampai ' + tampilTanggal(p.habis) + ', ' + status;
+  const tanda = sisa > 2 ? '🟢 ' : sisa >= 0 ? '🟡 ' : '🔴 ';
+  return tanda + judul(p) + '\n' + (rinci ? rinci + '\n' : '') + 'Sampai ' + tampilTanggal(p.habis) + ', ' + status;
 }
 
 function hariIni() { return Utilities.formatDate(new Date(), ZONA, 'yyyy-MM-dd'); }
@@ -256,7 +342,9 @@ function tampilTanggal(tgl) {
 }
 function potong(s) { return s.length > 4000 ? s.slice(0, 4000) + '\n...' : s; }
 
-function kirim(chatId, teks) { return telegram('sendMessage', { chat_id: chatId, text: potong(teks) }); }
+function kirim(chatId, teks, tombol) {
+  return telegram('sendMessage', { chat_id: chatId, text: potong(teks), reply_markup: tombol || MENU });
+}
 
 function telegram(metode, isi) {
   const token = PropertiesService.getScriptProperties().getProperty('TOKEN');
