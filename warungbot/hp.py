@@ -60,8 +60,20 @@ class HP:
         # Ditahan sebentar: `input tap` selesai dalam 1 frame dan sering tidak ditangkap game.
         su(f"input swipe {int(x)} {int(y)} {int(x)} {int(y)} {int(self.cfg['tahan_ms'])}")
 
-    def seret(self, x, y, x2, y2):
-        su(f"input swipe {int(x)} {int(y)} {int(x2)} {int(y2)} 350")
+    def seret(self, x, y, x2, y2, ms=350):
+        su(f"input swipe {int(x)} {int(y)} {int(x2)} {int(y2)} {int(ms)}")
+
+    def tahan(self, x, y, ms):
+        su(f"input swipe {int(x)} {int(y)} {int(x)} {int(y)} {int(ms)}")
+
+    def tahan_latar(self, x, y, ms):
+        """Tahan layar di belakang, supaya layar bisa dibaca selagi ditahan."""
+        t = threading.Thread(target=self.tahan, args=(x, y, ms), daemon=True)
+        t.start()
+        return t
+
+    def tunggu(self, t):
+        t.join(10)
 
     def game_di_depan(self):
         """True/False, atau None kalau Android tidak memberi tahu."""

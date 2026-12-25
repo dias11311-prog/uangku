@@ -7,7 +7,11 @@ import time
 import numpy as np
 
 from baca import LEBAR, TINGGI
+from belanja import Belanja
 from hp import HPError, png
+from layar import Bawaan
+from mancing import Mancing
+from minigame import Adu, Bungkus, Kembalian, Popup
 
 UKURAN_TOMBOL = 36     # setengah sisi potongan gambar tombol yang diajarkan
 MAKS_TANGKAPAN = 40
@@ -28,6 +32,10 @@ class Mesin:
         self._pesan_error = None
         os.makedirs(os.path.join(folder, "tangkapan"), exist_ok=True)
         self.tombol = self._muat_tombol()
+        self.bawaan = Bawaan(pembaca)
+        self.belanja = Belanja(self)
+        self.modul = [Popup(self), Kembalian(self), Bungkus(self), Adu(self), Mancing(self)]
+        self._modul_akhir = None
 
     # ---------- catatan ----------
     def catat(self, teks, penting=False):
@@ -151,7 +159,8 @@ class Mesin:
             layar, pesanan = self._baca()
             if not pesanan:
                 return
-            if [(b["nama"], b["jumlah"]) for b in pesanan] == lama and all(b["jumlah"] for b in pesanan):
+            if [(b["nama"], b["jumlah"]) for b in pesanan] == lama and \
+                    all(b["jumlah"] or b["lengkap"] for b in pesanan):
                 break
         else:
             self.status = "pesanan belum terbaca jelas"
@@ -159,6 +168,8 @@ class Mesin:
             return
 
         tanda = self._tanda(pesanan)
+        for b in pesanan:
+            b["jumlah"] = b["jumlah"] or (1, 1)     # hijau tapi angkanya kabur: sudah lengkap
         self.catat("pesanan: " + ", ".join(f"{b['nama'] or '???'} {b['jumlah'][0]}/{b['jumlah'][1]}" for b in pesanan))
         rak = self.pembaca.rak(layar)
         slot = [self.pembaca.cari_di_rak(b, rak) for b in pesanan]
@@ -242,8 +253,10 @@ class Mesin:
                 baru = list(ada)
                 for i, (b, (nama, minta)) in enumerate(zip(p, tanda)):
                     if b["jumlah"] is None:
-                        continue            # sedang beranimasi atau diganti tanda centang
-                    if b["jumlah"][1] != minta or (b["nama"] and nama and b["nama"] != nama):
+                        if b["lengkap"]:
+                            baru[i] = max(baru[i], minta or 1)
+                        continue            # kalau tidak hijau: sedang beranimasi
+                    if (minta and b["jumlah"][1] != minta) or (b["nama"] and nama and b["nama"] != nama):
                         cocok = False
                     baru[i] = b["jumlah"][0]
                 if cocok:
@@ -260,8 +273,8 @@ class Mesin:
             a, p = self._baca()
             if a is None:
                 return
-            if p is not None and self._tanda(p) != tanda:
-                return
+            if p is None or self._tanda(p) != tanda:
+                return                      # sudah dibayar, atau muncul popup
             t = self._tombol_terlihat(a)
             if t and self.hp.game_di_depan():
                 self._tekan_tombol(t)
@@ -281,12 +294,29 @@ class Mesin:
             self._asing_sejak = None
             self.jam.sleep(1.5)
             return
-        a, p = self._baca()
+        a = self._frame()
         if a is None:
             self.status = "layar tegak, bot diam"
             self.jam.sleep(1.5)
             return
-        belum = p and any(b["jumlah"] is None or b["jumlah"][0] < b["jumlah"][1] for b in p)
+        # Minigame butuh cepat: cek dulu apakah masih di layar yang sama seperti tadi.
+        if self._modul_akhir and self._modul_akhir.kenal(a):
+            self.terakhir = a
+            self._modul_akhir.kerja(a)
+            return
+        self._modul_akhir = None
+        p = self.pembaca.pesanan(a)
+        if p is None:
+            for modul in self.modul:
+                if modul.kenal(a):
+                    self._asing_sejak = None
+                    self._modul_akhir = modul
+                    self.terakhir = a
+                    modul.kerja(a)
+                    return
+        else:
+            self.terakhir = a
+        belum = p and any(not b["lengkap"] and (b["jumlah"] is None or b["jumlah"][0] < b["jumlah"][1]) for b in p)
         if belum:
             self._asing_sejak = None
             self.layani(a, p)
@@ -311,6 +341,9 @@ class Mesin:
         else:
             self._asing_sejak = None
             self.status = "menunggu pembeli"
+            if p == [] and self.belanja.perlu(a):
+                self.belanja.kerja()
+                return
         self.jam.sleep(self.cfg["jeda_nganggur"])
 
     def aman(self):

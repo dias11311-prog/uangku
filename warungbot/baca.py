@@ -18,6 +18,7 @@ KUNING = (255, 236, 130)
 TINGGI_JUDUL = 66                 # dari tepi atas kertas sampai garis pertama
 KIRI_NAMA = 76                    # nama mulai setelah ikon
 LEBAR_JUMLAH = 74                 # sisi kanan tempat "0/2", untuk menemukan baris
+LEBAR_DUA_KOLOM = 440             # kertas selebar ini mungkin berisi dua kolom
 CELAH_JUMLAH = 10                 # jarak maksimum antar angka ("11" cukup renggang)
 # (panel, x tengah tiap kolom, y tengah tulisan nama tiap baris, jarak ikon di atas nama)
 RAK = [
@@ -133,16 +134,17 @@ class Pembaca:
         teks, skor, selisih = self._paling_mirip(m, self.nama, 0.13)
         return teks if skor >= COCOK_NAMA and selisih >= 0.04 else None
 
-    def baca_jumlah(self, m):
-        """'1/3' -> (1, 3). None kalau tidak terbaca."""
+    def baca_jumlah(self, m, lengkap=False):
+        """'1/3' -> (1, 3). None kalau tidak terbaca. lengkap: tulisan hijau, berarti n/n."""
         s = ""
         for _, _, k in potongan(m):
             if k.sum() < 12:
                 continue
             c, skor, _ = self._paling_mirip(k, self.angka, 0.45)
-            if skor < 0.6:
-                return None
-            s += c
+            s += c if skor >= 0.6 else "?"
+        if lengkap:
+            r = re.search(r"/(\d{1,2})$", s)
+            return (int(r[1]), int(r[1])) if r and int(r[1]) else None
         r = re.fullmatch(r"(\d{1,2})/(\d{1,2})", s)
         if not r:
             return None
@@ -154,10 +156,10 @@ class Pembaca:
         g = self._tegakkan(layar)
         beda = np.abs(g - np.array(KUNING, np.float32)).sum(2)
         kuning = beda < 50
-        baris = np.where(kuning.sum(1) > 130)[0]
+        baris = np.where(kuning.sum(1) > 90)[0]
         if len(baris) < 40:
             return None
-        putus = np.where(np.diff(baris) > 8)[0]
+        putus = np.where(np.diff(baris) > 18)[0]
         atas, bawah = baris[0], baris[putus[0]] if len(putus) else baris[-1]
         if atas > 60 or bawah - atas < 40:
             return None
@@ -172,6 +174,49 @@ class Pembaca:
         if kanan - kiri < 200:
             return None
         beda = beda[atas:bawah - 3, kiri:kanan + 1]
+        if beda.shape[0] < 95:
+            return []                       # kertas pendek: "Menunggu pembeli..."
+        hijau = (g[..., 1] - g[..., 0] > 15)[atas:bawah - 3, kiri:kanan + 1] & (beda > 120)
+        satu = self._satu_kolom(beda, hijau) or [
+            {"nama": None, "gambar": None, "jumlah": None, "lengkap": False}]
+        if beda.shape[1] < LEBAR_DUA_KOLOM or (satu and all(b["lengkap"] or (b["nama"] and b["jumlah"]) for b in satu)):
+            return satu
+        dua = self._dua_kolom(beda, hijau)
+        return dua if sum(b["nama"] is not None for b in dua) > sum(b["nama"] is not None for b in satu) else satu
+
+    def _dua_kolom(self, beda, hijau):
+        """Pesanan banyak barang: dua kolom, jumlah di bawah nama."""
+        t, l = beda.shape
+        hasil = []
+        for x0, x1 in ((KIRI_NAMA, l // 2 + 8), (l // 2 + KIRI_NAMA - 14, l - 7)):
+            k = beda[:, x0:x1]
+            ada = (k > 150).sum(1) > 0
+            ada[:TINGGI_JUDUL] = False
+            ys = np.where(ada)[0]
+            if not len(ys):
+                continue
+            nama = []
+            for g in np.split(ys, np.where(np.diff(ys) > 2)[0] + 1):
+                if len(g) < 9:
+                    continue
+                m = k[g[0]:g[-1] + 1] > 150
+                xs = np.where(m.any(0))[0]
+                # Jumlah selalu di kiri; sisa ikon kolom sebelah dibuang lewat celah lebar.
+                putus = np.where(np.diff(xs) > 22)[0]
+                kanan = xs[putus[0]] + 1 if len(putus) else xs[-1] + 1
+                lengkap = hijau[g[0]:g[-1] + 1, x0:x1].sum() > 40
+                jumlah = self.baca_jumlah(m[:, xs[0]:kanan], lengkap)
+                if jumlah is None and not lengkap:
+                    nama.append((g[0], g[-1] + 1, kanan))
+                    continue
+                gbr = k[nama[0][0]:nama[-1][1], :max(n[2] for n in nama)] > 220 if nama else None
+                hasil.append({"nama": self.baca_nama(gbr) if gbr is not None else None,
+                              "gambar": kotak(gbr) if gbr is not None else None, "jumlah": jumlah,
+                              "lengkap": bool(lengkap)})
+                nama = []
+        return hasil
+
+    def _satu_kolom(self, beda, hijau):
         lebar = beda.shape[1]
         kolom = beda[:, lebar - LEBAR_JUMLAH:lebar - 7] > 150
         ada = kolom.any(1)
@@ -191,9 +236,14 @@ class Pembaca:
                 xs = np.where(tinta.any(0))[0]
                 celah = np.where(np.diff(xs) > CELAH_JUMLAH)[0]
                 x0 = xs[celah[-1] + 1] if len(celah) else xs[0]
-                jumlah = self.baca_jumlah(tinta[:, x0:xs[-1] + 1])
+                h = hijau[y:y2, KIRI_NAMA:lebar - 7]
+                lengkap = h.sum() > 40
+                jumlah = self.baca_jumlah(tinta[:, x0:xs[-1] + 1], lengkap)
+                if lengkap:                 # centang ada di kiri angka, jangan ikut terbaca sebagai nama
+                    x0 = min(x0, np.where(h.sum(0) > 1)[0][0])
                 m = beda[max(TINGGI_JUDUL, c - 25):c + 25, KIRI_NAMA:KIRI_NAMA + max(1, x0 - 4)] > 220
-                hasil.append({"nama": self.baca_nama(m), "gambar": kotak(m), "jumlah": jumlah})
+                hasil.append({"nama": self.baca_nama(m), "gambar": kotak(m), "jumlah": jumlah,
+                              "lengkap": bool(lengkap)})
             y = y2
         return hasil
 

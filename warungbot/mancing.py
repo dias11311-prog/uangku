@@ -1,0 +1,186 @@
+"""Minigame Memancing di Sungai.
+
+Fase: bidik (lama tahan = jarak, posisi jari = kiri-kanan), tunggu, ketuk saat
+tanda seru, lalu tahan-lepas supaya tegangan senar tetap di zona hijau.
+Koordinat di berkas ini memakai skala 1600x720 (layar asli dibagi 1,5).
+"""
+import json
+import os
+
+import numpy as np
+
+from baca import potongan
+
+S = 1.5
+POROS_X, CAKRAWALA, Y_DEKAT = 901, 330, 566        # titik hilang perspektif dan garis 4 m
+# lama tahan (detik) -> tinggi cincin bidik di layar, diukur dari rekaman
+TAHAN = ((0.0, 566), (0.10, 558), (0.16, 548), (0.26, 523), (0.36, 513), (0.46, 504), (0.54, 493),
+         (0.61, 484), (0.68, 478), (0.75, 466), (0.85, 459), (0.95, 447), (1.05, 442), (1.12, 437), (1.27, 426))
+NAIK, TURUN = 420, 380                              # laju tegangan (px layar asli per detik)
+TEGANG_KIRI, TEGANG_AMAN, TEGANG_KANAN = 925, 1195, 1424
+LEBAR_BIDIK = (508, 545)                            # lebar tulisan "Tahan layar untuk membidik"
+
+
+class Mancing:
+    nama = "mancing"
+
+    def __init__(self, mesin):
+        self.m = mesin
+        self.berkas = os.path.join(mesin.folder, "pancing.json")
+        try:
+            with open(self.berkas) as f:
+                self.gain = float(json.load(f)["gain"])
+        except (OSError, ValueError, KeyError, TypeError):
+            self.gain = 1.0
+        self.gagal = 0
+
+    def kenal(self, a):
+        return self.m.bawaan.judul(a) == "mancing"
+
+    # ---------- baca ----------
+    @staticmethod
+    def fase(a):
+        r = a[383:438, 780:1500].astype(np.int16)
+        if Mancing.tegangan(a) is not None:
+            return "tarik"
+        putih = r.min(2) > 225
+        emas = (r[..., 0] > 230) & (r[..., 1] > 170) & (r[..., 2] < 120)
+        # Yang dihitung lebar tulisan, bukan isinya.
+        lebar = lambda m: int(np.ptp(np.where(m.sum(0) > 1)[0])) if (m.sum(0) > 1).sum() > 20 else 0
+        e, p = lebar(emas[:, 120:620]), lebar(putih)
+        if 320 < e < 360:
+            return "ketuk"
+        if e > 60:
+            return "pesan"
+        if LEBAR_BIDIK[0] < p < LEBAR_BIDIK[1]:
+            return "bidik"
+        return "tunggu"
+
+    @staticmethod
+    def tegangan(a):
+        """Posisi penanda tegangan senar (x layar asli), None kalau panelnya tidak ada."""
+        r = a[510:542, 850:1430].astype(np.int16)
+        hijau = (r[..., 1] > 170) & (r[..., 0] < 130)
+        merah = (r[..., 0] > 220) & (r[..., 1] < 140) & (r[..., 2] < 150)
+        if hijau.sum() < 1500 or merah.sum() < 800:
+            return None
+        x = np.where((r.min(2) > 215).sum(0) > 20)[0]
+        return 850 + float(x.mean()) if len(x) else None
+
+    @staticmethod
+    def energi(a):
+        r = a[294, 552:908].astype(np.int16)
+        hijau = np.where((r[:, 1] > 150) & (r[:, 0] < 140))[0]
+        # Batangnya berubah warna saat rendah, jadi ujung isi dicari lewat terang.
+        terang = np.where(r.max(1) > 120)[0]
+        x = hijau if len(hijau) else terang
+        return (int(x[-1]) + 1) / 356 if len(x) else 0.0
+
+    @staticmethod
+    def ikan(a):
+        """Bayangan ikan di air: [(x, y)] skala 1600x720."""
+        k = 4
+        b = a[588:894, 440:1750].astype(np.float32)
+        t, l = b.shape[0] // k, b.shape[1] // k
+        b = b[:t * k, :l * k].reshape(t, k, l, k, 3).mean((1, 3))
+        g = b.mean(2)
+        yy, xx = np.mgrid[:t, :l]
+        tangan = (yy * k + 588 > 765) & (abs(xx * k + 440 - 1230) < 330)
+        bukan_air = tangan | (b[..., 0] - b[..., 2] > 62) | (g < 38) | (b.min(2) > 185)
+        integral = lambda m: np.pad(m, ((1, 0), (1, 0))).cumsum(0).cumsum(1)
+
+        def kotak_rata(m, r):
+            """Rata-rata kotak (2r+1)^2, tepi dipotong."""
+            i = integral(np.pad(m, r, mode="edge"))
+            d = 2 * r + 1
+            return (i[d:, d:] - i[:-d, d:] - i[d:, :-d] + i[:-d, :-d]) / d ** 2
+        dalam, luar = kotak_rata(g, 3), (kotak_rata(g, 8) * 289 - kotak_rata(g, 5) * 121) / 168
+        kotor = kotak_rata(bukan_air.astype(np.float32), 5)
+        ragam = kotak_rata(g * g, 3) - dalam ** 2
+        skor = np.where((kotor < 0.02) & (ragam < 90), luar - dalam, 0)
+        hasil = []
+        while len(hasil) < 6:
+            y, x = np.unravel_index(int(skor.argmax()), skor.shape)
+            if skor[y, x] < 16:
+                break
+            hasil.append(((440 + (x + .5) * k) / S, (588 + (y + .5) * k) / S))
+            skor[max(0, y - 9):y + 10, max(0, x - 9):x + 10] = 0
+        return hasil
+
+    @staticmethod
+    def cincin(a):
+        """Titik tengah cincin bidik, atau None."""
+        # Hanya di atas gulungan pancing (warnanya mirip).
+        r = a[560:755, 430:1750].astype(np.int16)
+        m = (r[..., 0] > 205) & (r[..., 1] > 155) & (r[..., 1] < 228) & (r[..., 2] < 135) & \
+            (r[..., 0] - r[..., 2] > 95)
+        for x, y, p in potongan(m):
+            h, w = p.shape
+            if w >= 34 and 1.6 < w / h < 4.5:
+                return (430 + x + w / 2) / S, (560 + y + h / 2) / S
+        return None
+
+    # ---------- main ----------
+    def lempar(self, a):
+        m, cfg = self.m, self.m.cfg
+        ikan = self.ikan(a)
+        if not ikan:
+            m.jam.sleep(0.3)
+            return
+        # Ikan yang paling dekat ke tengah jangkauan paling mudah kena.
+        jari = lambda i: POROS_X + ((i[0] - POROS_X) * (Y_DEKAT - CAKRAWALA) / (i[1] - CAKRAWALA)) / self.gain
+        bisa = [i for i in ikan if 300 < jari(i) < 1160 and 428 < i[1] < 560] or ikan
+        i = min(bisa, key=lambda i: abs(i[1] - 480))
+        x = min(max(jari(i), 300), 1160)
+        t = float(np.interp(-i[1], [-y for _, y in TAHAN], [t for t, _ in TAHAN]))
+        t += (0, -0.08, 0.08)[self.gagal % 3] + cfg["mancing_geser_detik"]
+        ms = int(1000 * max(0.06, t))
+        m.catat(f"lempar pancing, tahan {ms} ms")
+        proses = m.hp.tahan_latar(x * S, 560 * S, ms)
+        c = self.cincin(m.hp.layar()) if ms > 450 else None
+        m.hp.tunggu(proses)
+        if c and abs(x - POROS_X) > 60 and CAKRAWALA + 60 < c[1]:
+            asli = (c[0] - POROS_X) * (Y_DEKAT - CAKRAWALA) / (c[1] - CAKRAWALA)
+            g = asli / (x - POROS_X)
+            if 0.2 < g < 4:
+                self.gain = 0.5 * self.gain + 0.5 * g
+                with open(self.berkas, "w") as f:
+                    json.dump({"gain": self.gain}, f)
+
+    def tarik(self, a, waktu):
+        m = self.m
+        p = self.tegangan(a) - TURUN * (m.jam.time() - waktu)
+        lama = (TEGANG_AMAN - max(p, TEGANG_KIRI - 60)) / NAIK
+        if lama > 0.06:
+            m.hp.tahan(1200, 850, int(1000 * min(lama, 0.7)))
+
+    def kerja(self, a):
+        m = self.m
+        m.status = "mancing"
+        sudah_lempar = False
+        mulai = m.jam.time()
+        while m.jalan and m.jam.time() - mulai < 120:
+            waktu = m.jam.time()
+            a = m._frame()
+            if a is None or not self.kenal(a):
+                return
+            f = self.fase(a)
+            if f == "ketuk":
+                m.hp.ketuk(1200, 850)
+            elif f == "tarik":
+                self.gagal = 0
+                self.tarik(a, waktu)
+            elif f == "bidik":
+                if sudah_lempar:
+                    return                          # satu lemparan selesai, putaran baru
+                if self.energi(a) < m.cfg["mancing_energi_min"] / 100:
+                    m.catat("energi menipis, berhenti mancing", True)
+                    m.hp.ketuk(568, 409)            # tombol Selesai
+                    m.jam.sleep(2)
+                    return
+                self.lempar(a)
+                self.gagal += 1
+                sudah_lempar = True
+                m.jam.sleep(0.8)
+            else:
+                m.jam.sleep(0.03)

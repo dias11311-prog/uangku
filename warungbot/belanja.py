@@ -1,0 +1,219 @@
+"""Restock lewat HP dalam game: STOK > Belanja lewat HP > Checkout > Bayar.
+
+Hanya memakai saldo di dalam game (neobank). Koordinat dalam skala 2000x900.
+"""
+import re
+
+import numpy as np
+
+from minigame import kuning, potong
+
+KARTU_X = (351, 675, 1000, 1323)
+TIAP = 5                         # tombol +5
+
+
+def rencana(kartu, anggaran, cfg):
+    """Isi "beli" tiap kartu: semua barang tipis dapat minimal dulu, lalu ditambah sesuai anggaran."""
+    pilih = []
+    for k in kartu:
+        k["beli"] = 0
+        tipis = k["stok"] <= cfg["restock_batas"]
+        if k["qty"] or not (tipis or (k["diskon"] and k["stok"] <= cfg["restock_batas_diskon"])):
+            continue
+        n = cfg["restock_jumlah"]
+        if k["diskon"]:
+            n = cfg["restock_diskon_besar"] if k["diskon"] >= 15 else cfg["restock_diskon_kecil"]
+        k["target"] = min(n, k["maks"] - k["stok"]) // TIAP * TIAP
+        pilih.append((not tipis, k["stok"], len(pilih), k))
+    pilih = [p[-1] for p in sorted(pilih, key=lambda p: p[:3])]
+    for batas in (cfg["restock_minimal"], 10 ** 6):
+        for k in pilih:
+            while k["beli"] < min(batas, k["target"]) and k["harga"] * TIAP <= anggaran:
+                k["beli"] += TIAP
+                anggaran -= k["harga"] * TIAP
+    return anggaran
+
+
+class Belanja:
+    def __init__(self, mesin):
+        self.m = mesin
+        self.lagi = 0.0                 # tidak belanja sebelum waktu ini
+        self.sudah = {}                 # titik rak -> kapan dipesan (menunggu kurir)
+
+    # ---------- baca ----------
+    def menipis(self, a):
+        """Titik rak yang lingkaran stoknya merah."""
+        hasil = []
+        for s in self.m.pembaca.rak(a):
+            r = a[s["y"] - 18:s["y"] + 23, s["x"] + 42:s["x"] + 83].astype(np.int16)
+            merah = (r[..., 0] > 170) & (r[..., 1] < 75) & (r[..., 2] < 75)
+            pinggir = r.min(2) > 200
+            if merah.mean() > 0.35 and pinggir.mean() > 0.08:
+                hasil.append((s["x"], s["y"]))
+        return hasil
+
+    def saldo(self, a):
+        return self.m.bawaan.rupiah(potong(a, 1395, 114, 1650, 140).min(2) > 150, "nunito")
+
+    def kartu(self, a):
+        b, hasil = self.m.bawaan, []
+        for x in KARTU_X:
+            kol = a[:830, round((x + 254) * 1.2)].astype(np.int16)
+            ys = np.where((kol[:, 0] > 240) & (np.abs(kol[:, 1] - 208) < 14) & (kol[:, 2] < 100))[0]
+            ys = ys[ys > 255]
+            if not len(ys):
+                continue
+            for q in np.split(ys, np.where(np.diff(ys) > 3)[0] + 1):
+                y0, y1 = q[0] / 1.2, q[-1] / 1.2
+                if y1 - y0 < 44 or y0 < 280:
+                    continue
+                s = b.angka(potong(a, x + 126, y0 - 30, x + 310, y0 - 7).max(2) > 130, "nunito", 0.5)
+                s = re.search(r"(\d{1,3})/(\d{2,3})$", s)
+                garis = potong(a, x + 92, y0 - 53, x + 310, y0 - 30)
+                diskon, naik = 0, 0
+                if ((garis[..., 0] > 170) & (garis[..., 1] < 90)).sum() > 150:
+                    d = re.search(r"\d{2}", b.angka(garis[:, 78:].max(2) > 130, "nunito", 0.5))
+                    diskon, naik = int(d[0]) if d else 10, 24
+                harga = b.rupiah(potong(a, x + 92, y0 - 53 - naik, x + 310, y0 - 30 - naik).max(2) > 150, "nunito")
+                qty = b.angka(potong(a, x + 95, y0 + 12, x + 155, y1 - 12).max(2) > 110, "nunito")
+                if s and harga and qty.isdigit():
+                    hasil.append({"x": x, "y": (y0 + y1) / 2, "stok": int(s[1]), "maks": int(s[2]),
+                                  "harga": harga, "diskon": diskon, "qty": int(qty)})
+        return sorted(hasil, key=lambda k: (round(k["y"] / 60), k["x"]))
+
+    # ---------- langkah ----------
+    def perlu(self, a):
+        if not self.m.cfg["restock"] or self.m.jam.time() < self.lagi:
+            return False
+        kini = self.m.jam.time()
+        self.sudah = {k: t for k, t in self.sudah.items() if kini - t < self.m.cfg["restock_tunggu_kurir"]}
+        tipis = self.menipis(a)
+        self.sudah = {k: t for k, t in self.sudah.items() if k in tipis}
+        self.tipis = tipis
+        return any(t not in self.sudah for t in tipis)
+
+    def _tunggu(self, syarat, detik=5):
+        """Frame pertama yang memenuhi syarat(frame), atau None."""
+        batas = self.m.jam.time() + detik
+        a = None
+        while self.m.jalan and self.m.jam.time() < batas:
+            self.m.jam.sleep(0.25)
+            a = self.m._frame()
+            if a is not None and syarat(a):
+                return a
+        if a is not None:
+            self.m.tangkap(a, "belanja-macet")
+        return None
+
+    def _ketuk(self, x, y):
+        self.m.hp.ketuk(x * 1.2, y * 1.2)
+
+    def _isi_keranjang(self, a, anggaran):
+        total = 0
+        for _ in range(5):                              # paling banyak 5 halaman
+            kartu = self.kartu(a)
+            if not kartu:
+                break
+            sisa = rencana(kartu, anggaran, self.m.cfg)
+            for k in kartu:
+                k["mau"] = k["qty"] + k["beli"]
+            for _ in range(4):
+                kurang = [k for k in kartu if k["qty"] < k["mau"]]
+                if not kurang or not self.m.jalan:
+                    break
+                for k in kurang:
+                    for _ in range((k["mau"] - k["qty"]) // TIAP):
+                        self._ketuk(k["x"] + 277, k["y"])
+                        self.m.jam.sleep(0.12)
+                self.m.jam.sleep(0.35)
+                a = self.m._frame()
+                baru = {(k["x"], round(k["y"] / 12)): k["qty"] for k in self.kartu(a)} if a is not None else {}
+                for k in kartu:
+                    k["qty"] = baru.get((k["x"], round(k["y"] / 12)), k["mau"])
+            total += sum(k["beli"] for k in kartu)
+            anggaran = sisa
+            # Daftar urut dari stok paling sedikit: berhenti begitu ada yang masih banyak.
+            if max(k["stok"] for k in kartu) > self.m.cfg["restock_batas"]:
+                break
+            self.m.hp.seret(1200, 760, 1200, 400, 600)
+            self.m.jam.sleep(1.0)
+            a = self.m._frame()
+            if a is None:
+                break
+        return total
+
+    def _tutup(self):
+        """Kembali ke warung dari halaman HP mana pun."""
+        m = self.m
+        for _ in range(12):
+            a = m._frame()
+            if a is None:
+                return
+            if m.pembaca.pesanan(a) is not None:
+                return
+            t = m.bawaan.tombol(a, ["Lanjut", "Ya, bayar"])
+            if "Ya, bayar" in t:
+                self._ketuk(767, 642)                   # Batal
+            elif "Lanjut" in t:
+                m.hp.ketuk(*t["Lanjut"])
+            elif m.bawaan.ada_judul(a, "hp"):
+                self._ketuk(1418, 811)                  # TUTUP HP
+            else:
+                m.tangkap(a, "belanja-tutup")
+            m.jam.sleep(0.8)
+
+    def kerja(self):
+        m = self.m
+        m.status = "restock"
+        berhasil = False
+        try:
+            berhasil = self._belanja()
+        finally:
+            kini = m.jam.time()
+            self.lagi = kini + (60 if berhasil else 300)
+            if berhasil:
+                self.sudah.update({t: kini for t in self.tipis})
+            self._tutup()
+
+    def _belanja(self):
+        m, b = self.m, self.m.bawaan
+        a = m._frame()
+        if a is None or m.pembaca.pesanan(a) != []:
+            return False                                # keburu ada pembeli
+        m.catat("stok menipis, buka belanja")
+        self._ketuk(1572, 805)
+        a = self._tunggu(lambda a: b.tombol(a, ["Belanja lewat HP"]), 4)
+        if a is None:
+            return False
+        m.hp.ketuk(*b.tombol(a, ["Belanja lewat HP"])["Belanja lewat HP"])
+        a = self._tunggu(lambda a: b.ada_judul(a, "belanja"))
+        if a is None:
+            return False
+        m.jam.sleep(0.4)
+        a = m._frame()
+        saldo = self.saldo(a)
+        if not saldo:
+            m.tangkap(a, "saldo-tak-terbaca")
+            return False
+        batas = saldo * m.cfg["restock_maks_persen_uang"] // 100
+        jumlah = self._isi_keranjang(a, batas)
+        if not jumlah:
+            m.catat("restock batal: uang belum cukup atau tidak ada yang perlu dibeli", True)
+            return False
+        self._ketuk(1585, 735)                          # Checkout
+        if self._tunggu(lambda a: b.ada_judul(a, "kurir")) is None:
+            return False
+        m.jam.sleep(0.3)
+        self._ketuk(1078, 725)                          # Bayar, kurir pilihan bawaan game
+        a = self._tunggu(lambda a: "Ya, bayar" in b.tombol(a, ["Ya, bayar"]))
+        if a is None:
+            return False
+        total = b.rupiah(kuning(potong(a, 880, 300, 1120, 350)))
+        # Ongkir belum masuk hitungan keranjang, jadi beri kelonggaran sampai 90% saldo.
+        if total is None or total > max(batas, saldo * 9 // 10):
+            m.catat(f"restock dibatalkan, total {total} tidak wajar untuk saldo {saldo}", True)
+            return False
+        m.hp.ketuk(*b.tombol(a, ["Ya, bayar"])["Ya, bayar"])
+        m.catat(f"restock {jumlah} barang, Rp{total}", True)
+        m.jam.sleep(1.5)
+        return True

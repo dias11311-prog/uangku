@@ -15,15 +15,49 @@ NAMA = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "buat_templ
     .split('"""')[3].replace("\n", "|").split("|")
 LATAR = next(np.asarray(Image.open(f).convert("RGB")) for f in sorted(glob.glob(FOLDER + "/*.png")) if "c4dc" in f)
 CFG = dict(mode="klik", tahan_ms=80, jeda_antar_barang=.2, tunggu_konfirmasi=1.3, maks_ulang=4,
-           jeda_coba_lagi_macet=5, jeda_nganggur=.5, titik_kresek=[1200, 960], paket="x")
+           restock=False, utang=True, minigame=True, jeda_coba_lagi_macet=5, jeda_nganggur=.5, titik_kresek=[1200, 960], paket="x")
 BUKA = {"Mie goreng": (238, 287), "Mie rebus": (418, 287), "Telur": (598, 287), "Ciki": (1620, 287),
         "Permen": (1801, 287), "Biskuit": (1981, 287), "Air mineral": (2161, 287), "Kopi sachet": (1620, 428)}
+
+
+def tempel(im, dx=0, s=3):
+    m = Image.new("L", im.size, 255)
+    ims = [q.rotate(baca.SUDUT, Image.BICUBIC, True) for q in (im, m)]
+    ims = [q.resize((q.width // s, q.height // s), Image.LANCZOS) for q in ims]
+    layar = Image.fromarray(LATAR.copy())
+    layar.paste(ims[0], (1200 - ims[0].width // 2 + dx, 168), ims[1])
+    return np.asarray(layar)
+
+
+def angka(d, x, c, a, m, f, s, kanan):
+    """Jumlah; kalau sudah lengkap hijau dengan centang, seperti di game."""
+    w = (20, 130, 70) if a == m else (190, 90, 30)
+    l = f.getlength(f"{a}/{m}")
+    x = x - l if kanan else x + (24 * s if a == m else 0)
+    d.text((x, c), f"{a}/{m}", w, font=f, anchor="lm")
+    if a == m:
+        d.line((x - 22 * s, c + 1 * s, x - 18 * s, c + 8 * s, x - 11 * s, c - 9 * s), w, 2 * s, joint="curve")
+
+
+def kertas2(baris, dx=0):
+    """Kertas dua kolom untuk pesanan banyak barang."""
+    s, l = 3, 489
+    im = Image.new("RGB", (l * s, (74 + 84 * ((len(baris) + 1) // 2)) * s), baca.KUNING)
+    d = ImageDraw.Draw(im)
+    f, fj = ImageFont.truetype(FONT, 25 * s), ImageFont.truetype(FONT, 26 * s)
+    d.text((l * s // 2, 43 * s), "PESANAN", (100, 55, 10), font=fj, anchor="mm")
+    for i, (n, a, m) in enumerate(baris):
+        x, y = (84 + 233 * (i % 2)) * s, (64 + 84 * (i // 2)) * s
+        d.rectangle((x - 58 * s, y + 24 * s, x - 14 * s, y + 60 * s), (190, 30, 40))
+        d.text((x, y + 26 * s), n, (74, 48, 25), font=f, anchor="lm")
+        angka(d, x, y + 58 * s, a, m, fj, s, False)
+    return tempel(im, dx)
 
 
 def kertas(baris, dx=0):
     """Gambar kertas PESANAN seperti di game di atas screenshot asli."""
     f, fj = ImageFont.truetype(FONT, 25), ImageFont.truetype(FONT, 26)
-    l = max(328, int(max(f.getlength(b[0]) for b in baris)) + 190)
+    l = max(328, int(max(f.getlength(b[0]) for b in baris)) + 215)
     s = 3
     im = Image.new("RGB", (l * s, (74 + 57 * len(baris)) * s), baca.KUNING)
     d = ImageDraw.Draw(im)
@@ -34,27 +68,26 @@ def kertas(baris, dx=0):
         d.line((15 * s, c - 28 * s, (l - 15) * s, c - 28 * s), (232, 205, 105), s)
         d.rectangle((25 * s, c - 22 * s, 62 * s, c + 20 * s), (190, 30, 40))
         d.text((82 * s, c), n, (74, 48, 25), font=f, anchor="lm")
-        d.text(((l - 19) * s, c), f"{a}/{m}", (190, 90, 30), font=fj, anchor="rm")
-    m = Image.new("L", im.size, 255)
-    ims = [q.rotate(baca.SUDUT, Image.BICUBIC, True) for q in (im, m)]
-    ims = [q.resize((q.width // s, q.height // s), Image.LANCZOS) for q in ims]
-    layar = Image.fromarray(LATAR.copy())
-    layar.paste((255, 236, 130), (0, 0, 0, 0))
-    layar.paste(ims[0], (1200 - ims[0].width // 2 + dx, 168), ims[1])
-    return np.asarray(layar)
+        angka(d, (l - 19) * s, c, a, m, fj, s, True)
+    return tempel(im, dx)
 
 
 def tes_baca(n):
-    acak, p, salah = random.Random(n), baca.Pembaca(), []
-    k = acak.randint(1, 4)
+    global P
+    acak, dua = random.Random(n), n >= 185
+    P = p = globals().get("P") or baca.Pembaca()
+    k = acak.randint(4, 6) if dua else acak.randint(1, 4)
     baris = []
-    for nama in [NAMA[n % len(NAMA)]] + acak.sample(NAMA, k - 1):
+    pendek = [x for x in NAMA if len(x) < 13]       # nama panjang di kertas 2 kolom belum pernah terlihat
+    for nama in acak.sample(pendek, k) if dua else [NAMA[n % len(NAMA)]] + acak.sample(NAMA, k - 1):
         m = acak.randint(1, 20)
-        baris.append((nama, acak.randint(0, m), m))
-    h = p.pesanan(kertas(baris, acak.randint(-6, 6)))
+        baris.append((nama, m if acak.random() < .3 else acak.randint(0, m), m))
+    h = p.pesanan((kertas2 if dua else kertas)(baris, acak.randint(-6, 6)))
     dapat = [(b["nama"], b["jumlah"]) for b in h or []]
     mau = [(a, (b, c)) for a, b, c in baris]
-    return None if dapat == mau else (mau, dapat)
+    urut = lambda q: sorted(map(str, q))       # urutan kolom tidak penting
+    return None if urut(dapat) == urut(mau) or urut(b["nama"] if b["lengkap"] else (b["nama"], b["jumlah"]) for b in h or []) \
+        == urut(a if b == c else (a, (b, c)) for a, b, c in baris) else (mau, dapat)
 
 
 class Jam:
@@ -138,9 +171,10 @@ if __name__ == "__main__":
             assert p.cari_di_rak({"nama": n, "gambar": None}, r) is None, (f, n)
     print("screenshot asli: OK")
     with mp.Pool() as pool:
-        s = [x for x in pool.map(tes_baca, range(185)) if x]
-        print(flush=True, end=f"baca kertas tiruan: {185 - len(s)}/185 benar\n")
+        s = [x for x in pool.map(tes_baca, range(265), 8) if x]
+        print(f"baca kertas tiruan (185 satu kolom, 80 dua kolom): {265 - len(s)}/265 benar", flush=True)
         for x in s[:12]: print("  ", x)
+        if "baca" in sys.argv: sys.exit()
         for x in pool.imap(tes_main, [("normal", 1, 0, 99, 25), ("ketukan hilang 30%", 2, .3, 99, 25),
                                       ("ketukan hilang 50%", 3, .5, 99, 25), ("stok cuma 2", 4, .1, 2, 25),
                                       ("pembeli tidak sabar 6 dtk", 5, .1, 99, 6)]):

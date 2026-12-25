@@ -8,5 +8,22 @@
   "jeda_coba_lagi_macet": 5,
   "jeda_nganggur": 0.5,
   "titik_kresek": [1200, 960],
-  "port": 8765
+  "port": 8765,
+
+  "utang": true,
+  "minigame": true,
+  "adu_peringkat": false,
+  "seret_ms": 200,
+  "mancing_energi_min": 20,
+  "mancing_geser_detik": 0,
+
+  "restock": true,
+  "restock_batas": 5,
+  "restock_batas_diskon": 15,
+  "restock_minimal": 10,
+  "restock_jumlah": 15,
+  "restock_diskon_kecil": 20,
+  "restock_diskon_besar": 25,
+  "restock_maks_persen_uang": 70,
+  "restock_tunggu_kurir": 1200
 }
