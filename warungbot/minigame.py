@@ -25,57 +25,48 @@ class Popup:
         self.dana_coba, self.dana_kapan = 0, -1e9
 
     @staticmethod
-    def tombol_di_kanan(a, x, y):
-        """Titik tengah tombol di sebelah kanan tombol kuning (x, y), apa pun warnanya. None kalau tidak ada.
+    def cicil(a, x, y):
+        """Titik tengah tombol biru CICIL 0% di sebelah kanan tombol kuning (x, y), atau None."""
+        r = a[y - 30:y + 31, x:x + 900].astype(np.int16)
+        biru = (r[..., 2] > 180) & (r[..., 2] - r[..., 0] > 90) & (r[..., 1] > 90) & (r[..., 1] < 190)
+        kolom = np.where(biru.mean(0) > 0.45)[0]        # tulisan dan logo DANA putih, jadi tidak perlu penuh
+        for g in np.split(kolom, np.where(np.diff(kolom) > 60)[0] + 1):
+            if len(g) and 200 <= g[-1] - g[0] <= 480:
+                return x + int(g[0] + g[-1]) // 2, y
+        return None
 
-        Tombol = bidang serata minimal 120 piksel yang sesudahnya kembali ke warna panel.
-        """
-        kuning_ = lambda r: (r[..., 0] > 225) & (r[..., 1] > 170) & (r[..., 2] < 125)
-        # Dua garis di atas dan bawah tulisan, supaya hurufnya tidak ikut terbaca.
-        for dy in (22, 18, 26):
-            r = a[[y - dy, y + dy], x:min(x + 900, a.shape[1])].astype(np.int16)
-            k = kuning_(r).all(0)
-            if not k[0]:
-                continue
-            putus = np.where(~k)[0]
-            if not len(putus):
-                continue
-            x1 = int(putus[0])
-            panel = np.median(r[:, x1 + 6:x1 + 14], 1)[:, None]
-            beda = (np.abs(r[:, x1 + 6:] - panel).max(2) > 22).all(0)
-            mulai = np.where(beda)[0]
-            if not len(mulai) or mulai[0] > 70:
-                continue
-            awal = int(mulai[0])
-            sisa = np.where(~beda[awal:])[0]
-            if not len(sisa) or not 120 <= sisa[0] <= 520:
-                continue
-            akhir = awal + int(sisa[0])
-            isi = r[:, x1 + 6 + awal + 25:x1 + 6 + akhir - 25]
-            sesudah = beda[akhir + 4:akhir + 12]
-            if len(sesudah) == 8 and not sesudah.any() and isi.std(1).max() < 14:
-                return x + x1 + 6 + (awal + akhir) // 2, y
+    def _tiga_tombol(self, a):
+        """Popup utang yang tulisannya tidak terbaca: kuning, kuning, biru, sejajar dan sama lebar."""
+        k = [q for q in self.m.bawaan.kotak_kuning(a) if q[2] - q[0] > 200]
+        for p in k:
+            for q in k:
+                if 0 < q[0] - p[2] < 80 and abs(p[1] - q[1]) < 13 and abs((p[2] - p[0]) - (q[2] - q[0])) < 25:
+                    x, y = (q[0] + q[2]) // 2, (q[1] + q[3]) // 2
+                    if 31 < y < a.shape[0] - 31 and self.cicil(a, x, y):
+                        return "Kasih utang", (x, y)
         return None
 
     def utang(self, a, x, y):
-        """Kasih utang lewat DANA kalau tombolnya ada, kalau tidak dicatat di buku utang."""
+        """DANA CICIL kalau tombolnya ada: uangnya langsung diterima. Kalau tidak, dicatat di buku utang."""
         m = self.m
         if m.jam.time() - self.dana_kapan > 12:
             self.dana_coba = 0
-        p = self.tombol_di_kanan(a, x, y) if m.cfg["utang_dana"] else None
+        p = self.cicil(a, x, y) if m.cfg["utang_dana"] else None
         m.tangkap(a, "utang-dana" if p else "utang")
         if p is None or self.dana_coba >= 2:
             m.catat("popup: kasih utang, dicatat di buku")
             m.hp.ketuk(x, y)
         else:
             self.dana_coba, self.dana_kapan = self.dana_coba + 1, m.jam.time()
-            m.catat("popup: kasih utang lewat DANA")
+            m.catat("popup: CICIL 0% lewat DANA")
             m.hp.ketuk(*p)
         m.jam.sleep(0.7)
 
     def kenal(self, a):
         t = self.m.bawaan.tombol(a, list(self.pilih))
         self.hasil = next((x for x in t.items() if self.pilih[x[0]] is None or self.m.cfg[self.pilih[x[0]]]), None)
+        if not self.hasil and self.m.cfg["utang"] and self.m.cfg["utang_dana"]:
+            self.hasil = self._tiga_tombol(a)
         if self.hasil and self.hasil[0] == "Buka Warung" and self.m.harian.sudah_tutup(a):
             self.hasil = None
         return self.hasil is not None

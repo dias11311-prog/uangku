@@ -27,8 +27,7 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
 ## Yang otomatis
 
 - Layani pembeli, termasuk pesanan dua kolom.
-- Pembeli minta ngutang: tombol **DANA** (paling kanan) kalau ada, kalau tidak **Kasih utang** di buku.
-  Tombol DANA dikenali dari letaknya dan belum diuji dengan layar asli; layarnya disimpan sebagai `utang-dana`.
+- Pembeli minta ngutang: tombol biru **CICIL 0%** (DANA) kalau ada, kalau tidak **Kasih utang** di buku.
 - Restock begitu ada satu lingkaran stok merah: SEMUA barang dibuat minimal 15, diskon 10% sampai 20,
   diskon 15% ke atas sampai 25.
   Paling banyak memakai 70% uang. Uang sedikit: tiap barang dapat 10 dulu.
