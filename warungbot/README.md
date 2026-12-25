@@ -33,7 +33,7 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
   Paling banyak memakai 70% uang. Uang sedikit: tiap barang dapat 10 dulu.
 - Minigame tip: Hitung Kembalian Kilat dan Bungkus Rapi.
 - Adu Warung mode LATIHAN. Mode peringkat mati, nyalakan lewat `adu_peringkat`.
-- Kerja sampingan: nasi kotak, bagi sembako, gosok sajadah, pel Wipol, cuci piring, telusuri noda, packing pesanan, dan kebun buah.
+- Kerja sampingan: nasi kotak, bagi sembako, gosok sajadah, pel Wipol, cuci piring, telusuri noda, packing pesanan, antar pesanan, dan kebun buah.
   Hanya yang gratis hari itu, upahnya diterima tanpa iklan.
 - Jalan TIDAK otomatis: kamu yang menggerakkan Pak Misran, menekan "Ikuti", keluar-masuk warung, dan tidur.
 - Sapa warga: begitu tombol "Sapa" muncul langsung ditekan. Yang sudah diajak ngobrol tidak disapa lagi

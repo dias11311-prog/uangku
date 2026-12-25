@@ -50,13 +50,16 @@ class Pilih(Lomba):
     """Klik tulisan di kanan yang sama dengan kartu di kiri."""
     judul = ("nasi kotak", "sembako")
     BARIS = (408, 560, 712, 864)
+    KANAN = 1930                            # batas kanan tulisan di tombol
 
     def __init__(self, mesin):
         super().__init__(mesin)
         self.akhir, self.kapan = None, 0.0
+        self.ragu = None                    # (tanda soal, sejak) selagi jawabannya belum yakin
 
-    def baca(self, a):
-        """(baris yang cocok, tanda soal) atau None kalau kartunya belum berhenti."""
+    @staticmethod
+    def soal(a):
+        """Masker tulisan di kartu kiri, None kalau kartunya belum berhenti."""
         # Kartu sedang meluncur masuk: tepi kanannya belum di tempatnya.
         r = iris(a, 640, 600, 1090, 700)
         krem = (r.min(2) > 200).mean(0) > 0.5
@@ -65,12 +68,16 @@ class Pilih(Lomba):
             return None
         coklat = (r[..., 0] > 95) & (r[..., 0] < 190) & (r[..., 0] - r[..., 2] > 55) & (r[..., 1] < 130)
         # Sembako punya foto di kiri nama.
-        k = kotak(coklat[:, 155:] if x[-1] + 640 > 1050 else coklat)
+        return kotak(coklat[:, 155:] if x[-1] + 640 > 1050 else coklat)
+
+    def baca(self, a):
+        """(baris yang paling cocok, tanda soal, yakin) atau None kalau kartunya belum berhenti."""
+        k = self.soal(a)
         if k is None:
             return None
         nilai, tulisan = [], []
         for i, y in enumerate(self.BARIS):
-            l = kotak(iris(a, 1480, y - 27, 1930, y + 27).max(2) < 125)
+            l = kotak(iris(a, 1480, y - 27, self.KANAN, y + 27).max(2) < 125)
             if l is None:
                 return None
             w = max(6, round(24 * k.shape[1] / k.shape[0]))
@@ -79,9 +86,12 @@ class Pilih(Lomba):
             beda = abs(np.log(k.shape[1] * l.shape[0] / k.shape[0] / l.shape[1]))
             nilai.append((mirip(ubah_ukuran(k, 24, w), l24) - beda, i))
         nilai.sort(reverse=True)
-        if nilai[0][0] < 0.55 or nilai[0][0] - nilai[1][0] < 0.15:
-            return None
-        return nilai[0][1], np.concatenate([ubah_ukuran(k, 24, 60).ravel()] + [ubah_ukuran(t, 24, 60).ravel() for t in tulisan])
+        return nilai[0][1], np.concatenate([ubah_ukuran(k, 24, 60).ravel()] + [ubah_ukuran(t, 24, 60).ravel() for t in tulisan]), \
+            nilai[0][0] >= 0.55 and nilai[0][0] - nilai[1][0] >= 0.15
+
+    def berganti(self, a):
+        """True kalau pasti sudah soal baru walaupun tulisannya sama."""
+        return False
 
     def kerja(self, a):
         m = self.m
@@ -94,11 +104,41 @@ class Pilih(Lomba):
             return
         kini = m.jam.time()
         # Soal yang sama masih terlihat sesaat setelah diketuk: jangan ketuk dua kali.
-        if self.akhir is not None and kini - self.kapan < 1.0 and mirip(self.akhir, h[1]) > 0.93:
+        if self.akhir is not None and kini - self.kapan < 1.0 and mirip(self.akhir, h[1]) > 0.93 and not self.berganti(a):
             m.jam.sleep(0.02)
             return
+        if not h[2]:
+            # Tulisannya kurang jelas: baca lagi sebentar, lalu pilih yang paling mirip daripada diam.
+            if self.ragu is None or mirip(self.ragu[0], h[1]) < 0.93:
+                self.ragu = (h[1], kini)
+            if kini - self.ragu[1] < 1.2:
+                m.jam.sleep(0.05)
+                return
+            m.catat("tulisannya kurang jelas, dipilih yang paling mirip")
+            m.tangkap(a, "pilih-ragu")
+        self.ragu, self.nilai = None, self.skor(a)
         m.hp.ketuk(1720, self.BARIS[h[0]])
         self.akhir, self.kapan = h[1], m.jam.time()
+
+
+class Antar(Pilih):
+    """Antar Pesanan Kang Asep: nama di label kresek, klik rumah yang namanya sama."""
+    judul = ("antar",)
+    KANAN = 1812                            # sesudah ini foto orangnya
+
+    @staticmethod
+    def soal(a):
+        # Label kuning harus sudah berhenti di tempatnya.
+        r = iris(a, 560, 432, 1100, 446)
+        x = np.where(((r[..., 0] > 225) & (r[..., 1] > 180) & (r[..., 2] < 150)).mean(0) > 0.5)[0]
+        if not len(x) or abs(x[0] + 560 - 639) > 10 or abs(x[-1] + 560 - 1010) > 10:
+            return None
+        r = iris(a, 650, 478, 1000, 524)        # di bawah tulisan "UNTUK:"
+        return kotak((r[..., 0] < 195) & (r[..., 2] < 90))
+
+    def berganti(self, a):
+        s = self.skor(a)
+        return s is not None and self.nilai is not None and s != self.nilai
 
 
 class Gosok(Lomba):
@@ -284,11 +324,11 @@ class Packing(Lomba):
     """
     judul = ("packing",)
     BARIS = (432, 634, 836)                 # tombol KECIL, SEDANG, BESAR
-    TENGAH, LEBAR = 825, (147, 228, 321)
+    TENGAH, LEBAR, BAWAH = 825, (147, 228, 321), (735, 788, 828)
 
     def __init__(self, mesin):
         super().__init__(mesin)
-        self.nilai, self.kapan = None, -1e9
+        self.nilai, self.kapan, self.buntu = None, -1e9, 0.0
 
     @classmethod
     def ukuran(cls, a):
@@ -298,14 +338,22 @@ class Packing(Lomba):
         latar = (g[:, 12:36].mean(1) + g[:, -36:-12].mean(1))[:, None] / 2
         n, hangat = g / (latar + 1), r[..., 0] - r[..., 2]
         m = (n > 0.70) & (n < 0.81) & (hangat > 20) & (hangat < 55)
-        terbaik = 0, 0
-        for b in m:
+        terbaik, bawah = (0, 0), None
+        for n, b in enumerate(m):
             x = np.where(b)[0]
             if len(x) >= 24:
-                terbaik = max(terbaik, (int(x[-1] - x[0]) + 1, 600 + int(x[0] + x[-1]) // 2))
+                lebar, tengah = int(x[-1] - x[0]) + 1, 600 + int(x[0] + x[-1]) // 2
+                terbaik = max(terbaik, (lebar, tengah))
+                if abs(tengah - cls.TENGAH) <= 15:
+                    bawah = 690 + 2 * n
         lebar, tengah = terbaik
+        if abs(tengah - cls.TENGAH) > 15:
+            return None
         i = min(range(3), key=lambda i: abs(cls.LEBAR[i] - lebar))
-        return i if abs(cls.LEBAR[i] - lebar) <= 24 and abs(tengah - cls.TENGAH) <= 15 else None
+        if abs(cls.LEBAR[i] - lebar) <= 24:
+            return i
+        # Barang lebar menutupi sisi bayangannya: pakai tepi bawahnya, makin besar makin rendah.
+        return next((i for i, y in enumerate(cls.BAWAH) if bawah is not None and abs(bawah - y) <= 14), None)
 
     def kerja(self, a):
         m = self.m
@@ -315,8 +363,12 @@ class Packing(Lomba):
         i, s = self.ukuran(a), self.skor(a)
         if i is None:
             self.kapan = -1e9               # barang lama sudah pergi
+            self.buntu = self.buntu or m.jam.time()
+            if m.jam.time() - self.buntu > 1.5:
+                m.tangkap(a, "packing-tak-terbaca")
             m.jam.sleep(0.02)
             return
+        self.buntu = 0.0
         # Barang yang sama masih kelihatan sesaat setelah diketuk: tunggu angkanya berubah.
         if m.jam.time() - self.kapan < 1.0 and (s is None or s == self.nilai):
             m.jam.sleep(0.02)
