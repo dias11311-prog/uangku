@@ -330,6 +330,26 @@ class Packing(Lomba):
         super().__init__(mesin)
         self.nilai, self.kapan, self.buntu = None, -1e9, 0.0
 
+    @staticmethod
+    def ukuran_baru(a):
+        """Seperti ukuran(), untuk gambar kayu tampilan akhir Desember."""
+        # Papan nama harus sudah berhenti di tempatnya.
+        r = iris(a, 600, 842, 1100, 852)
+        x = np.flatnonzero((np.abs(r - np.array((41, 55, 80))).max(2) < 30).mean(0) > 0.6)
+        if len(x) < 200 or abs(x[0] + 600 - 671) > 8 or abs(x[-1] + 600 - 985) > 8:
+            return None
+        g = iris(a, 560, 798, 1090, 814).astype(np.float32).mean(2)
+        n = g / ((g[:, 5:25].mean(1) + g[:, -25:-5].mean(1))[:, None] / 2 + 1)
+        lebar = []
+        for b in n:
+            x = np.flatnonzero(b < 0.86)
+            if len(x) > 10 and abs(560 + (x[0] + x[-1]) / 2 - 841) <= 15:
+                lebar.append(x[-1] - x[0])
+        if len(lebar) < 8:
+            return None
+        w = float(np.median(lebar))
+        return 0 if 100 < w < 192 else 1 if 192 <= w < 290 else 2 if 290 <= w < 400 else None
+
     @classmethod
     def ukuran(cls, a):
         """0/1/2 = kecil/sedang/besar. None kalau barangnya belum berhenti di tengah."""
@@ -360,7 +380,7 @@ class Packing(Lomba):
         m.status = "kerja sampingan: packing pesanan"
         if self.cukup(a):
             return
-        i, s = self.ukuran(a), self.skor(a)
+        i, s = (self.ukuran_baru if m.hp.baru else self.ukuran)(a), self.skor(a)
         if i is None:
             self.kapan = -1e9               # barang lama sudah pergi
             self.buntu = self.buntu or m.jam.time()
@@ -375,6 +395,79 @@ class Packing(Lomba):
             return
         m.hp.ketuk(1650, self.BARIS[i])
         self.nilai, self.kapan = s, m.jam.time()
+
+
+class Rengginang(Lomba):
+    """Bikin Rengginang Nenek Sumi: mentah ke wajan, yang matang ke tampah, yang gosong ke ember.
+
+    Dari rekaman: di wajan warnanya menua pelan-pelan dan matang setelah sekitar 3 detik. Yang diangkat
+    terlalu cepat ditolak tampah dan balik ke wajan. Tampah penuh dikosongkan game sendiri.
+    """
+    judul = ("rengginang",)
+    PIRING = ((679, 484), (829, 484), (679, 595), (831, 596))
+    WAJAN = ((1057, 731), (1176, 737))
+    TAMPAH = ((1476, 509), (1645, 515), (1392, 635), (1560, 635), (1729, 635), (1476, 756), (1645, 756))
+    EMBER = (542, 804)
+    HIJAU_MATANG = 139                      # yang ditolak tampah 151, yang diterima 136 ke bawah
+    TAHAN_MS = 260
+
+    def __init__(self, mesin):
+        super().__init__(mesin)
+        self.tunda = {}                     # tempat asal -> jangan disentuh sebelum waktu ini
+
+    @staticmethod
+    def isi(a, x, y, wajan=False):
+        """mentah / kuning / matang / gosong, atau None kalau kosong dan sedang bergerak."""
+        r = iris(a, x - 30, y - 30, x + 30, y + 30)
+        (m, h, b), kasar = r.mean((0, 1)), r.mean(2).std()
+        if kasar < 13:
+            return None                     # piring biru atau minyak yang polos
+        if m < 110:
+            return "gosong" if m < 95 and b < 60 else None
+        if wajan:
+            return "matang" if h <= Rengginang.HIJAU_MATANG and m > h + 45 else "digoreng"
+        if m > 190 and h > 180 and b > 150:
+            return "mentah"
+        return "kuning" if m > 200 and 140 < h < 180 and b < 110 else None
+
+    def kosong(self, a):
+        """Lubang tampah yang masih kosong."""
+        return [(x, y) for x, y in self.TAMPAH if iris(a, x - 30, y - 30, x + 30, y + 30)[..., 0].mean() < 205]
+
+    def rencana(self, a):
+        """Gerakan yang bisa dilakukan sekarang, yang langsung bernilai dulu: [(asal, tujuan)]."""
+        w = [self.isi(a, *p, True) for p in self.WAJAN]
+        p = [self.isi(a, *q) for q in self.PIRING]
+        lubang = self.kosong(a) or [self.TAMPAH[3]]
+        gerak = [(q, "tampah") for q, i in zip(self.WAJAN, w) if i == "matang"]
+        gerak += [(q, "tampah") for q, i in zip(self.PIRING, p) if i == "kuning"]
+        gerak += [(q, self.EMBER) for q, i in zip(self.WAJAN + self.PIRING, w + p) if i == "gosong"]
+        # Wajan diisi begitu ada tempat, sebelum yang lain: menggorengnya yang paling lama.
+        isi = [(q, t) for q, t in zip([q for q, i in zip(self.PIRING, p) if i == "mentah"],
+                                      [q for q, i in zip(self.WAJAN, w) if i is None])]
+        hasil = []
+        for q, t in isi + gerak:
+            if t == "tampah":
+                if not lubang:
+                    continue
+                t = lubang.pop(0)
+            hasil.append((q, t))
+        return hasil
+
+    def kerja(self, a):
+        m = self.m
+        m.status = "kerja sampingan: bikin rengginang"
+        if self.cukup(a):
+            return
+        kini = m.jam.time()
+        gerak = [g for g in self.rencana(a) if self.tunda.get(g[0], 0) <= kini
+                 and self.tunda.get(g[1], 0) <= kini][:3]
+        if not gerak:
+            m.jam.sleep(0.03)
+            return
+        m.hp.seret_banyak([(*q, *t, self.TAHAN_MS) for q, t in gerak])
+        for q, t in gerak:                  # isinya baru berganti setelah barangnya mendarat
+            self.tunda[q] = self.tunda[t] = m.jam.time() + 0.35
 
 
 class Kebun(Lomba):
@@ -494,10 +587,10 @@ class Obrolan:
     def kenal(self, a):
         self.hasil = None
         if self.m.cfg["sampingan"] or self.m.cfg["sapa_warga"]:
-            for n in ("gratis", "nanti saja", "klik lanjut"):
-                p = self.m.bawaan.cari_judul(a, n, *((40, 6) if n == "klik lanjut" else (75, 12)))
+            for n in ("gratis", "baru gratis", "nanti saja", "klik lanjut", "baru klik", "baru klik sinema"):
+                p = self.m.bawaan.cari_judul(a, n, *((40, 6) if "klik" in n else (75, 12)))
                 if p:
-                    self.hasil = (n, p)
+                    self.hasil = ("klik lanjut" if "klik" in n else n.replace("baru ", ""), p)
                     break
         return self.hasil is not None
 
@@ -511,12 +604,17 @@ class Obrolan:
             if b is None or not self.kenal(b):
                 return
             n, p = self.hasil
-        if n == "nanti saja" and not (m.harian.ikut or m.harian.baru_menyapa()):
+        if n == "nanti saja" and (m.harian.ikut or not m.harian.baru_menyapa()):
+            # Kamu sendiri yang memilih kerja ini, jadi iklannya juga kamu yang putuskan.
             m.status = "pilihan cerita, kamu yang pilih"
             m.jam.sleep(0.5)
             return
         if n == "nanti saja":
-            m.catat("dilewati: harus tonton iklan atau pilihan yang tidak dikenal")
+            if not m.bawaan.cari_judul(b, "tonton iklan", 75, 12):
+                m.status = "pilihan cerita, kamu yang pilih"    # misalnya ajakan Jumatan
+                m.jam.sleep(0.5)
+                return
+            m.catat("dilewati: kerjanya harus tonton iklan dulu")
         if n == "gratis" and not m.harian.mau_kerja():
             n, p = "tolak", (1707, 642)         # disapa malah ditawari kerja, padahal bukan waktunya
         if n != "klik lanjut":
@@ -534,19 +632,34 @@ class Jalan:
     def __init__(self, mesin):
         self.m = mesin
 
-    @staticmethod
-    def lapang(a):
-        """Di luar dan tidak tertutup popup: tombol Dukung Kami masih kuning terang."""
+    baru = False                            # tampilan akhir Desember: bar atas biru, tombol lonjong
+
+    def lapang(self, a):
+        """Di luar dan tidak tertutup popup atau obrolan."""
+        # Tampilan lama: tombol Dukung Kami masih kuning terang.
         r = a[38:46:2, 1730:1960:6].reshape(-1, 3)
-        return bool((r[:, 0] > 240).mean() > 0.95 and (r[:, 1] > 195).mean() > 0.95 and (r[:, 2] < 130).mean() > 0.95)
+        if (r[:, 0] > 240).mean() > 0.95 and (r[:, 1] > 195).mean() > 0.95 and (r[:, 2] < 130).mean() > 0.95:
+            self.baru = False
+            return True
+        # Tampilan baru: garis tiga di pojok kanan putih terang, dan tidak ada kotak obrolan biru tua.
+        baris = a[50:94, 2222:2256].min(2).mean(1)
+        if baris.max() < 235 or baris.min() > 120:
+            return False
+        r = a[1000:1030:3, 900:1500:6].reshape(-1, 3).astype(np.float32)
+        if (r.std(0) < 15).all() and (np.abs(r.mean(0) - (42, 53, 80)) < 14).all():
+            return False
+        if self.m.bawaan.cari_judul(a, "baru dukung", 6, 6) is None:
+            return False
+        self.baru = True
+        return True
 
     def kenal(self, a):
         b, self.apa = self.m.bawaan, None
-        if b.cari_judul(a, "dukung", 6, 6, 0) is not None:
+        if b.cari_judul(a, "dukung", 6, 6, 0) is not None or b.cari_judul(a, "baru dukung", 6, 6, 0) is not None:
             self.apa = "luar"
         elif (a[::40, ::40].max(2) < 30).mean() > 0.9:
             self.apa = "gelap"
-        elif b.ada_judul(a, "keluar warung"):
+        elif b.ada_judul(a, "keluar warung") or b.ada_judul(a, "baru keluar warung"):
             self.apa = "warung"
         return self.apa is not None
 
@@ -572,6 +685,12 @@ class Energi:
     @staticmethod
     def persen(a, luar=False):
         """Isi bar energi, 0-100. None kalau barnya tidak terlihat. Di luar warung letaknya beda."""
+        if luar:                            # tampilan baru: bar pendek di sebelah tulisan "Energi"
+            r = iris(a, 536, 90, 684, 98).mean(0)
+            isi = np.flatnonzero((r.max(1) > 150) & (r.max(1) - r.min(1) > 45))
+            tepi = a[88:100, 700:706].astype(int).mean((0, 1))
+            if len(isi) > 6 and isi[0] < 8 and np.ptp(isi) < 1.3 * len(isi) and tepi[2] > tepi[0]:
+                return min(100, round(100 * (isi[-1] + 1) / 146))
         r = iris(a, 763, 124, 1041, 131).mean(0) if luar else iris(a, 742, 110, 1020, 117).mean(0)
         w = r[2:8].mean(0)
         if w.max() < 150 or w.max() - w.min() < 90:

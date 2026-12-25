@@ -9,14 +9,44 @@ import numpy as np
 
 from angkut import Angkut
 from baca import LEBAR, TINGGI
-from belanja import Belanja
+from belanja import Belanja, StokKurang
 from harian import Harian
 from hp import HPError, png
 from iklan import Iklan
 from layar import Bawaan
 from mancing import Mancing
 from minigame import Adu, Bungkus, Kembalian, Popup
-from sampingan import Antar, Cuci, Energi, Gosok, Jalan, Kebun, Noda, Obrolan, Packing, Pel, Pilih, Selipan
+from sampingan import (Antar, Cuci, Energi, Gosok, Jalan, Kebun, Noda, Obrolan, Packing, Pel, Pilih, Rengginang,
+                       Selipan)
+from tampilan import BELUM_DIUKUR, Jari, Tampilan
+
+class BelumDiukur:
+    """Mancing dan kebun di tampilan baru: letaknya belum pernah terekam, jadi bot tidak asal menekan.
+
+    Layarnya disimpan supaya bisa dipelajari.
+    """
+    nama = "belum diukur"
+
+    def __init__(self, mesin):
+        self.m, self.kabar, self.foto = mesin, -1e9, -1e9
+
+    def kenal(self, a):
+        n = self.m.tampilan.nama(a)
+        self.apa = n if n in BELUM_DIUKUR else None
+        return self.apa is not None
+
+    def kerja(self, a):
+        m = self.m
+        kini = m.jam.time()
+        if kini - self.kabar > 600:
+            m.catat(f"{self.apa}: tampilannya berubah dan belum dipelajari bot, kamu main dulu. Layarnya disimpan.", True)
+            self.kabar = kini
+        m.status = f"{self.apa}: kamu yang main, bot menyimpan layarnya"
+        if kini - self.foto > 1.5:
+            self.foto = kini
+            m.tangkap(a, self.apa + "-baru")
+        m.jam.sleep(0.3)
+
 
 UKURAN_TOMBOL = 36     # setengah sisi potongan gambar tombol yang diajarkan
 MAKS_TANGKAPAN = 40
@@ -24,7 +54,7 @@ MAKS_TANGKAPAN = 40
 
 class Mesin:
     def __init__(self, hp, pembaca, cfg, folder, jam=time):
-        self.hp, self.pembaca, self.cfg, self.folder, self.jam = hp, pembaca, cfg, folder, jam
+        self.hp, self.pembaca, self.cfg, self.folder, self.jam = Jari(hp), pembaca, cfg, folder, jam
         self.jalan = True
         self.status = "mulai"
         self.log = []
@@ -38,11 +68,14 @@ class Mesin:
         os.makedirs(os.path.join(folder, "tangkapan"), exist_ok=True)
         self.tombol = self._muat_tombol()
         self.bawaan = Bawaan(pembaca)
+        self.tampilan = Tampilan(self.bawaan)
+        self._asli = None                   # gambar layar sebelum dikembalikan ke letak lama
+        self.konteks = None                 # layar terakhir yang dikenal: "warung", "luar", "mancing", "kerja"
         self.belanja = Belanja(self)
         self.harian = Harian(self)
         self.modul = [Popup(self), Kembalian(self), Bungkus(self), Adu(self), Mancing(self),
-                      Pilih(self), Pel(self), Gosok(self), Kebun(self), Cuci(self), Noda(self), Packing(self), Antar(self), Angkut(self), Selipan(self),
-                      Obrolan(self), Jalan(self)]
+                      Pilih(self), Pel(self), Gosok(self), Kebun(self), Cuci(self), Noda(self), Packing(self), Antar(self), Angkut(self), Rengginang(self),
+                      StokKurang(self), BelumDiukur(self), Selipan(self), Obrolan(self), Jalan(self)]
         self.energi = Energi(self)
         self.iklan = Iklan(self)
         self._modul_akhir = None
@@ -69,6 +102,8 @@ class Mesin:
 
     def tangkap(self, layar, alasan):
         """Simpan layar yang belum dikenal, tanpa duplikat, untuk memperbarui bot."""
+        if self._asli and layar is self._asli[0]:
+            layar = self._asli[1]
         kecil = layar[20::60, 20::60].astype(np.int16)
         if any(np.abs(kecil - k).mean() < 14 for k in self._tangkap_kecil) or \
                 len(self._tangkap_kecil) >= MAKS_TANGKAPAN:
@@ -148,10 +183,16 @@ class Mesin:
     # ---------- layar ----------
     def _frame(self):
         a = self.hp.layar()
+        self.hp.baru = None
         if a.shape[:2] == (LEBAR, TINGGI):
             return None                     # layar tegak: game tidak di depan
         if a.shape[:2] != (TINGGI, LEBAR):
             raise HPError(f"resolusi {a.shape[1]}x{a.shape[0]}, bot ini dibuat untuk {LEBAR}x{TINGGI}")
+        nama = self.tampilan.nama(a)
+        self.hp.baru = self._asli = None
+        if nama and nama not in BELUM_DIUKUR:
+            asli, a = a, self.tampilan.ke_lama(a, nama)
+            self.hp.baru, self._asli = nama, (a, asli)
         return a
 
     def _baca(self):
@@ -363,12 +404,22 @@ class Mesin:
                 self.tangkap(a, "setelah-lengkap")
         self.catat("pesanan sudah lengkap tapi game menunggu sesuatu, cek HP", True)
 
+    def _catat_konteks(self, modul):
+        if modul.nama == "jalan":
+            self.konteks = {"luar": "luar", "warung": "warung"}.get(modul.apa, self.konteks)
+        elif modul.nama == "mancing" or modul.nama == "belum diukur":
+            self.konteks = "mancing"
+        elif modul.nama not in ("popup", "selipan", "obrolan"):
+            self.konteks = "kerja"
+
     def langkah(self):
         """Satu putaran. Dipanggil terus oleh program utama."""
         if not self.jalan:
             self.status = "JEDA"
+            self.hp.baru = None
             self.jam.sleep(0.4)
             return
+        self.hp.baru = None                 # iklan dan tombol belajar memakai letak layar apa adanya
         if self.iklan.langkah():
             self._asing_sejak = self._modul_akhir = None
             return
@@ -387,7 +438,7 @@ class Mesin:
         # Lagi jalan: warga cuma sebentar di dekat kita, jadi jangan periksa layar lain dulu.
         jalan = self.modul[-1]
         if self._modul_akhir is None and jalan.lapang(a) and jalan.kenal(a):
-            self._asing_sejak, self.terakhir = None, a
+            self._asing_sejak, self.terakhir, self.konteks = None, a, "luar"
             jalan.kerja(a)
             return
         # Minigame butuh cepat: cek dulu apakah masih di layar yang sama seperti tadi.
@@ -405,10 +456,11 @@ class Mesin:
                     self._modul_akhir = None if modul.nama == "jalan" else modul
                     self.terakhir = a
                     self.iklan.kenal_game()
+                    self._catat_konteks(modul)
                     modul.kerja(a)
                     return
         else:
-            self.terakhir = a
+            self.terakhir, self.konteks = a, "warung"
             self.iklan.kenal_game()
         belum = p and any(not b["lengkap"] and (b["jumlah"] is None or b["jumlah"][0] < b["jumlah"][1]) for b in p)
         if belum:

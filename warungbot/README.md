@@ -33,8 +33,10 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
   Paling banyak memakai 70% uang. Uang sedikit: tiap barang dapat 10 dulu.
 - Minigame tip: Hitung Kembalian Kilat dan Bungkus Rapi.
 - Adu Warung mode LATIHAN. Mode peringkat mati, nyalakan lewat `adu_peringkat`.
-- Kerja sampingan: nasi kotak, bagi sembako, gosok sajadah, pel Wipol, cuci piring, telusuri noda, packing pesanan, antar pesanan, angkut material, dan kebun buah.
-  Hanya yang gratis hari itu. Upahnya kamu yang pilih: terima biasa atau tonton iklan untuk 2x.
+- Popup "Stok belum cukup": bot belanja lewat HP, lalu menunggu kurir.
+- Kerja sampingan: nasi kotak, bikin rengginang, bagi sembako, gosok sajadah, pel Wipol, cuci piring, telusuri noda, packing pesanan, antar pesanan, angkut material, dan kebun buah.
+  Daftar yang urutannya berubah-ubah dibaca ulang tiap langkah. Hanya yang gratis hari itu; kalau pilihannya
+  bukan soal kerja (misalnya ajakan Jumatan), kamu yang pilih. Upahnya kamu yang pilih: terima biasa atau tonton iklan untuk 2x.
 - Jalan TIDAK otomatis: kamu yang menggerakkan Pak Misran, menekan "Ikuti", keluar-masuk warung, dan tidur.
 - Sapa warga: begitu tombol "Sapa" muncul langsung ditekan. Yang sudah diajak ngobrol tidak disapa lagi
   sampai tanggal game berganti, juga setelah bot dimatikan lalu dinyalakan lagi.
@@ -47,8 +49,12 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
 - Tombol **Buka Warung** ditekan sendiri saat sudah jam buka.
 - Mancing. Bulatan emas/kuning/pink di air diincar duluan, kalau tidak ada baru bayangan hitam.
   Yang emas belum pernah diuji dengan layar asli; layarnya disimpan sebagai `mancing-emas`.
+  Baru jalan di tampilan game yang LAMA (lihat bawah). "Lanjut" di hasil mancing tidak pernah ditekan bot.
 
 ## Yang belum
+
+**Mancing dan kebun buah di tampilan game yang baru (akhir Desember).** Letaknya belum pernah terekam, jadi bot
+diam dan menyimpan layarnya sebagai `mancing-baru` / `kebun-baru`. Kirim rekaman 30 detik supaya bisa dipelajari.
 
 Misi utama (kirim uang), cerita warga, bayar utang lewat DANA, pulsa dan token. Layar yang belum dikenal
 disimpan ke `/sdcard/WarungBot/` supaya bisa ditambahkan.
@@ -87,6 +93,7 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 ## Kalau game berubah
 
 - Tata letak bergeser: blok TATA LETAK di `baca.py`.
+- Minigame pindah letak: `tampilan.py` (gambar baru dipetakan ke letak lama, ketukan dibalik), judulnya `dev/judul_baru.py`.
 - Barang baru: tambah nama di `dev/buat_template.py`, jalankan ulang.
 - Alur melayani: `mesin.py`. Minigame: `minigame.py`, `mancing.py`, `sampingan.py`, `angkut.py`. Sapa warga: `harian.py`. Restock: `belanja.py`. Iklan: `iklan.py`. Akses HP: `hp.py`.
 - Tulisan tombol dan angka: `dev/panen.py`.

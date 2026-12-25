@@ -67,12 +67,26 @@ class Popup:
         self.hasil = next((x for x in t.items() if self.pilih[x[0]] is None or self.m.cfg[self.pilih[x[0]]]), None)
         if not self.hasil and self.m.cfg["utang"] and self.m.cfg["utang_dana"]:
             self.hasil = self._tiga_tombol(a)
-        if self.hasil and self.hasil[0] == "Buka Warung" and self.m.harian.sudah_tutup(a):
+        if self.hasil and self.hasil[0] == "Buka Warung" and \
+                (self.m.harian.sudah_tutup(a) or self.m.jam.time() < self.m.belanja.tunda_buka):
             self.hasil = None
+        self.biarkan = bool(self.hasil) and self.hasil[0] == "Lanjut" and self.hasil_mancing(a)
         return self.hasil is not None
+
+    def hasil_mancing(self, a):
+        """Kartu hasil mancing: jangan dilanjutkan sendiri, pemain bisa memilih kali 2 lewat iklan."""
+        n = self.m.tampilan.nama(a, redup=True)
+        if n:
+            return n in ("mancing", "kebun")
+        # Kerja sampingan yang judulnya terbaca sudah kembali di atas. Tanpa judul: lihat dari mana asalnya.
+        return self.m.konteks in ("mancing", "luar")
 
     def kerja(self, a):
         nama, (x, y) = self.hasil
+        if self.biarkan:
+            self.m.status = "hasil mancing: Lanjut atau kali 2, kamu yang pilih"
+            self.m.jam.sleep(0.4)
+            return
         if nama == "Kasih utang":
             self.m.jam.sleep(0.3)           # popupnya bisa masih bergerak masuk
             b = self.m._frame()

@@ -7,6 +7,7 @@ import re
 import numpy as np
 
 from baca import potongan
+from layar import abu, cari_teks
 from minigame import kuning, potong
 
 KARTU_X = (351, 675, 1000, 1323)
@@ -40,6 +41,8 @@ class Belanja:
         self.m = mesin
         self.lagi = 0.0                 # tidak belanja sebelum waktu ini
         self.sudah = {}                 # titik rak -> kapan dipesan (menunggu kurir)
+        self.tipis = []
+        self.tunda_buka = 0.0           # jangan tekan "Buka Warung" sebelum waktu ini
 
     # ---------- baca ----------
     def menipis(self, a):
@@ -73,6 +76,19 @@ class Belanja:
             return int(s) if s.isdigit() else None
         return None
 
+    def _stok(self, r):
+        """(cocokan stok/maks, jumlah yang sedang dikirim) dari tulisan "Stok 11/100 (+5 dikirim)"."""
+        for ambang in (130, 110):
+            t = self.m.bawaan.angka(r > ambang, "nunito", 0.5)
+            s = re.search(r"(\d{1,3})/(100|\d{2})(?=\D|$)", t) or re.search(r"(\d{1,2})(100)$", t)
+            if s:
+                sisa = t[s.end():]
+                if len(sisa) < 4:
+                    return s, 0
+                n = re.match(r"\?{1,3}(\d{1,2})\?", sisa)
+                return s, int(n[1]) if n else TIAP
+        return None, 0
+
     def kartu(self, a):
         b, hasil = self.m.bawaan, []
         for x in KARTU_X:
@@ -85,17 +101,18 @@ class Belanja:
                 y0, y1 = q[0] / 1.2, q[-1] / 1.2
                 if y1 - y0 < 44 or y0 < 280:
                     continue
-                s = b.angka(potong(a, x + 126, y0 - 30, x + 310, y0 - 7).max(2) > 130, "nunito", 0.5)
-                s = re.search(r"(\d{1,3})/(\d{2,3})$", s) or re.search(r"(\d{1,2})(100)$", s)
+                s, dikirim = self._stok(potong(a, x + 126, y0 - 30, x + 310, y0 - 7).max(2))
                 garis = potong(a, x + 92, y0 - 53, x + 310, y0 - 30)
                 diskon, naik = 0, 0
                 if ((garis[..., 0] > 170) & (garis[..., 1] < 90)).sum() > 150:
                     d = re.search(r"\d{2}", b.angka(garis[:, 78:].max(2) > 130, "nunito", 0.5))
                     diskon, naik = int(d[0]) if d else 10, 24
-                harga = b.rupiah(potong(a, x + 92, y0 - 53 - naik, x + 310, y0 - 30 - naik).max(2) > 150, "nunito")
+                # Di tampilan baru baris promonya selalu disediakan, jadi harganya 30 piksel lebih atas.
+                harga = next((h for h in (b.rupiah(potong(a, x + 92, y0 - 53 - n, x + 310, y0 - 30 - n).max(2) > 150,
+                                                   "nunito") for n in (naik, 30)) if h), None)
                 qty = b.angka(potong(a, x + 95, y0 + 12, x + 155, y1 - 12).max(2) > 110, "nunito")
                 if s and harga and qty.isdigit():
-                    hasil.append({"x": x, "y": (y0 + y1) / 2, "stok": int(s[1]), "maks": int(s[2]),
+                    hasil.append({"x": x, "y": (y0 + y1) / 2, "stok": int(s[1]) + dikirim, "maks": int(s[2]),
                                   "harga": harga, "diskon": diskon, "qty": int(qty)})
         return sorted(hasil, key=lambda k: (round(k["y"] / 60), k["x"]))
 
@@ -168,11 +185,11 @@ class Belanja:
             a = m._frame()
             if a is None:
                 return
-            if m.pembaca.pesanan(a) is not None:
+            if m.pembaca.pesanan(a) is not None or m.bawaan.ada_judul(a, "baru keluar warung"):
                 return
             t = m.bawaan.tombol(a, ["Lanjut"])
             if m.bawaan.ada_judul(a, "bayar?"):
-                self._ketuk(767, 642)                   # Batal
+                self._ketuk(767, 642)                   # Batal, letaknya sama di tampilan lama dan baru
             elif "Lanjut" in t:
                 m.hp.ketuk(*t["Lanjut"])
             elif m.bawaan.ada_judul(a, "hp"):
@@ -181,12 +198,13 @@ class Belanja:
                 m.tangkap(a, "belanja-tutup")
             m.jam.sleep(0.8)
 
-    def kerja(self):
+    def kerja(self, dialog=None):
+        """dialog: titik tombol "Belanja di HP" kalau dipanggil dari popup stok belum cukup."""
         m = self.m
         m.status = "restock"
         berhasil = False
         try:
-            berhasil = self._belanja()
+            berhasil = self._belanja(dialog)
         finally:
             kini = m.jam.time()
             self.lagi = kini + (60 if berhasil else 300)
@@ -194,19 +212,66 @@ class Belanja:
                 self.sudah.update({t: kini for t in self.tipis})
             self._tutup()
 
-    def _belanja(self):
+    def _cari_stok(self, a):
+        """Titik ikon STOK di baris bawah. Letaknya berubah menurut versi game dan buka/tutupnya warung."""
+        terbaik = (0.0, None)
+        for n in ("stok", "baru stok"):
+            x, y, t = self.m.bawaan.judul_[n]
+            r = abu(a[y - 10:y + t.shape[0] + 10, 1150:2350])
+            for x0 in range(0, r.shape[1] - t.shape[1], 60):
+                terbaik = max(terbaik, (cari_teks(r[:, x0:x0 + t.shape[1] + 64], t),
+                                        (1150 + x0 + 32 + t.shape[1] // 2, y - 60)))
+        return terbaik[1] if terbaik[0] > 0.75 else None
+
+    def _buka_hp(self, dialog):
+        """Sampai ke halaman Belanja Online. True kalau berhasil."""
         m, b = self.m, self.m.bawaan
+        if dialog:
+            m.catat("stok belum cukup buat buka warung, belanja dulu", True)
+            m.hp.ketuk(*dialog)
+            return self._tunggu(lambda a: b.ada_judul(a, "belanja")) is not None
         a = m._frame()
         if a is None or m.pembaca.pesanan(a) != []:
             return False                                # keburu ada pembeli
+        p = self._cari_stok(a)
+        if p is None:
+            m.catat("tombol STOK tidak ketemu, restock dilewati", True)
+            m.tangkap(a, "stok-tak-ketemu")
+            return False
         m.catat("stok menipis, buka belanja")
-        self._ketuk(1572, 805)
-        a = self._tunggu(lambda a: b.tombol(a, ["Belanja lewat HP"]), 4)
+        m.hp.ketuk(*p)
+        siap = lambda a: b.ada_judul(a, "belanja") or b.tombol(a, ["Belanja lewat HP"]) or b.belanja_hijau(a)
+        a = self._tunggu(siap, 4)
         if a is None:
             return False
-        m.hp.ketuk(*b.tombol(a, ["Belanja lewat HP"])["Belanja lewat HP"])
-        a = self._tunggu(lambda a: b.ada_judul(a, "belanja"))
-        if a is None:
+        if b.ada_judul(a, "belanja"):
+            return True
+        t = b.tombol(a, ["Belanja lewat HP"])
+        m.hp.ketuk(*(t["Belanja lewat HP"] if t else b.belanja_hijau(a)))
+        return self._tunggu(lambda a: b.ada_judul(a, "belanja")) is not None
+
+    def _di(self, *judul):
+        """Syarat _tunggu: salah satu judul ini terlihat, di letak lama atau baru."""
+        b = self.m.bawaan
+        return lambda a: any(b.ada_judul(a, n) for j in judul for n in (j, "baru " + j) if n in b.judul_)
+
+    def _lanjut(self, judul):
+        """Tombol kuning lebar di halaman checkout/kurir, di mana pun letaknya, lalu tunggu `judul`."""
+        m, b = self.m, self.m.bawaan
+        m.jam.sleep(0.3)
+        a = m._frame()
+        k = [q for q in (b.kotak_kuning(a) if a is not None else []) if q[2] - q[0] > 260 and q[1] > 500]
+        if not k:
+            if a is not None:
+                m.tangkap(a, "belanja-tanpa-tombol")
+            return None
+        x0, y0, x1, y1 = max(k, key=lambda q: q[1])
+        m.hp.ketuk((x0 + x1) // 2, (y0 + y1) // 2)
+        return self._tunggu(self._di(judul))
+
+    def _belanja(self, dialog=None):
+        m, b = self.m, self.m.bawaan
+        if not self._buka_hp(dialog):
             return False
         m.jam.sleep(0.4)
         a = m._frame()
@@ -220,27 +285,54 @@ class Belanja:
             m.catat("restock batal: uang belum cukup atau tidak ada yang perlu dibeli", True)
             return False
         self._ketuk(1585, 735)                          # Checkout
-        if self._tunggu(lambda a: b.ada_judul(a, "checkout")) is None:
+        if self._tunggu(self._di("checkout")) is None:
             return False
-        m.jam.sleep(0.3)
-        self._ketuk(1078, 725)                          # Lanjut: Pilih Kurir
-        if self._tunggu(lambda a: b.ada_judul(a, "kurir")) is None:
+        if self._lanjut("kurir") is None or self._lanjut("bayar?") is None:     # kurir bawaan game
             return False
-        m.jam.sleep(0.3)
-        self._ketuk(1078, 725)                          # Bayar, kurir pilihan bawaan game
-        if self._tunggu(lambda a: b.ada_judul(a, "bayar?")) is None:
-            return False
-        m.jam.sleep(0.3)
-        self._ketuk(696, 505)                           # neobank, baru tombol bayarnya muncul
-        a = self._tunggu(lambda a: "Ya, bayar" in b.tombol(a, ["Ya, bayar"]))
-        if a is None:
-            return False
-        total = b.rupiah(kuning(potong(a, 880, 300, 1120, 350)))
+        m.jam.sleep(0.4)
+        a = m._frame()
+        # Dicek sebelum memilih neobank: di tampilan baru ketukan itu bisa langsung membayar.
+        total = b.rupiah(kuning(potong(a, 880, 300, 1120, 350))) if a is not None else None
         # Ongkir belum masuk hitungan keranjang, jadi beri kelonggaran sampai 90% saldo.
         if total is None or total > max(batas, saldo * 9 // 10):
+            if a is not None:
+                m.tangkap(a, "bayar-tak-wajar")
             m.catat(f"restock dibatalkan, total {total} tidak wajar untuk saldo {saldo}", True)
             return False
-        m.hp.ketuk(*b.tombol(a, ["Ya, bayar"])["Ya, bayar"])
+        self._ketuk(696, 505)                           # neobank
+        a = self._tunggu(lambda a: b.ada_judul(a, "belanja") or b.tombol(a, ["Ya, bayar"]))
+        if a is None:
+            return False
+        if not b.ada_judul(a, "belanja"):
+            m.hp.ketuk(*b.tombol(a, ["Ya, bayar"])["Ya, bayar"])
         m.catat(f"restock {jumlah} barang, Rp{total}", True)
         m.jam.sleep(1.5)
         return True
+
+
+class StokKurang:
+    """Popup "Stok belum cukup": game menolak buka warung selama ada barang yang stoknya di bawah 2."""
+    nama = "stok kurang"
+
+    def __init__(self, mesin):
+        self.m = mesin
+
+    def kenal(self, a):
+        b = self.m.bawaan
+        self.titik = b.cari_judul(a, "belanja di hp", 20, 60) if b.ada_judul(a, "stok kurang") else None
+        return self.titik is not None
+
+    def kerja(self, a):
+        m = self.m
+        kini = m.jam.time()
+        if not m.cfg["restock"]:
+            m.status = "stok belum cukup, kamu yang belanja"
+            m.jam.sleep(0.5)
+        elif kini >= m.belanja.lagi:
+            m.belanja.kerja(self.titik)
+            m.belanja.tunda_buka = m.jam.time() + 20
+        else:                               # barusan belanja: tutup popupnya, kurirnya butuh waktu
+            m.status = "menunggu kurir"
+            m.hp.ketuk(self.titik[0] - 304, self.titik[1])
+            m.belanja.tunda_buka = kini + 20
+            m.jam.sleep(0.8)

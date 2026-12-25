@@ -38,7 +38,7 @@ class Bawaan:
                 elif jenis == "panel":
                     self.panel.append((nama, *a.shape, a))
                 elif jenis == "sapa":
-                    self.sapa = a > 127
+                    setattr(self, "sapa_" + nama if nama in ("baru", "bantu") else "sapa", a > 127)
                 elif jenis == "judul":
                     n, x, y = nama.split(",")
                     self.judul_[n] = (int(x), int(y), a)
@@ -84,6 +84,22 @@ class Bawaan:
             if h >= 8 and w >= 8 and p.mean() > 0.6:
                 hasil.append((x * k, y * k, (x + w) * k, (y + h) * k))
         return hasil
+
+    def belanja_hijau(self, layar):
+        """Titik tengah tombol hijau "Belanja di HP" di mana pun letaknya, atau None."""
+        k = 6
+        a = layar[::k, ::k].astype(np.int16)
+        m = (a[..., 1] > 215) & (a[..., 0] < 95) & (a[..., 2] > 90) & (a[..., 2] < 175)
+        t = self.judul_["belanja di hp"][2]
+        for x, y, p in potongan(m):
+            h, w = p.shape
+            if w * k > t.shape[1] and 8 <= h < 30:
+                cx, cy = int((x + w / 2) * k), int((y + h / 2) * k)
+                th, tw = t.shape
+                if cari_teks(abu(layar[max(0, cy - th // 2 - 14):cy + th // 2 + 14,
+                                       max(0, cx - tw // 2 - 14):cx + tw // 2 + 14]), t) > 0.75:
+                    return cx, cy
+        return None
 
     def tombol(self, layar, daftar=None):
         """Tombol kuning yang tulisannya dikenal: {nama: (x, y)}."""
