@@ -28,8 +28,9 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
 
 - Layani pembeli, termasuk pesanan dua kolom.
 - Pembeli minta ngutang: tombol biru **CICIL 0%** (DANA) kalau ada, kalau tidak **Kasih utang** di buku.
-- Restock begitu ada satu lingkaran stok merah: SEMUA barang dibuat minimal 15, diskon 10% sampai 20,
-  diskon 15% ke atas sampai 25.
+- Restock begitu ada satu lingkaran stok merah: SEMUA barang diisi sampai TOTAL stoknya 15, jadi yang dibeli
+  cuma kekurangannya (stok 8 beli 7). Diskon 10% sampai total 20, diskon 15% ke atas sampai total 25.
+  Selama kurir masih di jalan (paling lama `restock_tunggu_kurir` detik) tidak belanja lagi.
   Paling banyak memakai 70% uang. Uang sedikit: tiap barang dapat 10 dulu.
 - Minigame tip: Hitung Kembalian Kilat dan Bungkus Rapi.
 - Adu Warung mode LATIHAN. Mode peringkat mati, nyalakan lewat `adu_peringkat`.
