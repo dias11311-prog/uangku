@@ -7,15 +7,11 @@ Bot **tidak** membaca sisa kuota sendiri. Tombol **Cek Kuota** membuka bot pihak
 ## Pasang
 
 1. Di Telegram, buka **@BotFather**, kirim `/newbot`, ikuti langkahnya, lalu salin token yang diberikan. Token ini setara password: jangan dibagikan atau di-commit.
-2. Buat spreadsheet kosong di Google Sheets, lalu buka **Ekstensi → Apps Script**.
-3. Hapus isi `Code.gs`, tempel seluruh isi file [`Code.gs`](Code.gs), lalu simpan.
-4. Buka **Setelan Project** (ikon gerigi) → **Properti Skrip** → tambah properti `TOKEN` berisi token dari BotFather.
-5. Klik **Terapkan → Deployment baru**, pilih jenis **Aplikasi web**. Jalankan sebagai: **Saya**. Yang memiliki akses: **Siapa saja**. Klik **Terapkan**, lalu beri izin. Google biasanya memperingatkan bahwa aplikasi belum diverifikasi, karena skrip ini buatanmu sendiri. Pilih **Lanjutan** → **Buka project**.
-6. Salin URL aplikasi web (berakhiran `/exec`), lalu simpan di Properti Skrip dengan nama `WEB_URL`.
-7. Di editor, pilih fungsi `setup`, lalu klik **Jalankan**.
-8. Log menampilkan kode. Kirim `/start KODE` ke botmu.
+2. Buka <https://script.new>, hapus isinya, tempel seluruh isi [`Code.gs`](Code.gs), lalu simpan. Di HP, pakai Chrome dengan **Situs desktop** aktif.
+3. Klik **Terapkan → Deployment baru**, pilih jenis **Aplikasi web**. Jalankan sebagai: **Saya**. Yang memiliki akses: **Siapa saja**. Klik **Terapkan**, lalu beri izin. Google biasanya memperingatkan bahwa aplikasi belum diverifikasi, karena skrip ini buatanmu sendiri. Pilih **Lanjutan** → **Buka project**.
+4. Buka URL aplikasi web (berakhiran `/exec`), tempel token, pencet **Pasang bot**, lalu **Buka bot** dan **Mulai**.
 
-"Siapa saja" diperlukan supaya Telegram bisa mengirim pesan ke skrip. Permintaan tanpa kunci rahasia yang dibuat `setup` diabaikan.
+Spreadsheet, webhook, dan jadwal pengingat dibuat otomatis. Jangan bagikan URL `/exec`. "Siapa saja" diperlukan supaya Telegram bisa mengirim pesan ke skrip; pesan tanpa kunci rahasia diabaikan.
 
 Setelah terhubung, bot mengabaikan pesan dari akun lain.
 
@@ -35,5 +31,4 @@ Kalau mau lengkap dengan nama, kuota, dan harga, ketik langsung: `xl modem 10GB 
 
 - **Bot diam:** jalankan fungsi `periksaWebhook` dan lihat lognya, atau buka **Eksekusi** untuk pesan error.
 - **Habis mengubah kode:** buka **Terapkan → Kelola deployment → Edit**, pilih **Versi baru**. Tanpa ini bot tetap memakai kode lama.
-- **Ganti akun Telegram:** hapus properti `CHAT_ID`, lalu jalankan `setup` lagi.
-- **Token bocor:** kirim `/revoke` ke @BotFather, lalu ganti isi `TOKEN`.
+- **Pasang ulang, ganti akun, atau token bocor:** kalau bocor, kirim `/revoke` ke @BotFather dulu. Lalu di **Setelan Project → Properti Skrip**, hapus `TOKEN` (dan `CHAT_ID` kalau ganti akun), dan buka lagi URL `/exec`.

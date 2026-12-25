@@ -38,39 +38,62 @@ const BANTUAN = [
   'xl modem 10GB sampai 20/1 50rb'
 ].join('\n');
 
-/* Jalankan dari editor setelah TOKEN dan WEB_URL diisi. Aman dijalankan ulang. */
-function setup() {
+/* Halaman pemasangan: buka URL aplikasi web, tempel token, selesai. */
+function doGet() {
   const props = PropertiesService.getScriptProperties();
-  const url = (props.getProperty('WEB_URL') || '').trim();
-  if (!/^https:\/\/script\.google\.com\/.+\/exec$/.test(url)) {
-    throw new Error('WEB_URL belum benar. Isi dengan URL aplikasi web yang berakhiran /exec.');
-  }
-  const bot = telegram('getMe', {});
-  ambilSheet();
+  if (props.getProperty('TOKEN')) return halaman('<p>Bot sudah terpasang. Halaman ini boleh ditutup.</p>');
+  return halaman(formToken(''));
+}
 
-  // Apps Script tidak bisa membaca header, jadi kunci webhook dititipkan di URL.
-  let kunci = props.getProperty('KUNCI');
-  if (!kunci) {
-    kunci = Utilities.getUuid();
+function formToken(pesan) {
+  return (pesan ? '<p class="salah">' + aman(pesan) + '</p>' : '') +
+    '<p>Tempel token dari @BotFather.</p>' +
+    '<form method="post" target="_top" action="' + aman(ScriptApp.getService().getUrl()) + '">' +
+    '<label for="t">Token bot</label><input id="t" name="token" required autocomplete="off">' +
+    '<button>Pasang bot</button></form>';
+}
+
+function halaman(isi) {
+  return HtmlService.createHtmlOutput('<style>body{font:17px/1.5 sans-serif;max-width:420px;margin:32px auto;padding:0 20px}' +
+    'input,button,a.tombol{box-sizing:border-box;display:block;width:100%;padding:14px;margin:8px 0 16px;font:inherit;border-radius:8px}' +
+    'input{border:1px solid #767676}button,a.tombol{background:#0b57d0;color:#fff;border:0;text-align:center;text-decoration:none}' +
+    '.salah{color:#b3261e}</style><h1>Bot Paket</h1>' + isi)
+    .setTitle('Bot Paket').addMetaTag('viewport', 'width=device-width, initial-scale=1');
+}
+
+function aman(s) {
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+function pasang(token) {
+  const props = PropertiesService.getScriptProperties();
+  if (props.getProperty('TOKEN')) return halaman('<p>Bot sudah terpasang.</p>');
+  if (!/^\d+:[\w-]{30,}$/.test(token)) return halaman(formToken('Tokennya tidak lengkap. Salin lagi dari @BotFather.'));
+  props.setProperty('TOKEN', token);
+  try {
+    const bot = telegram('getMe', {});
+    ambilSheet();
+    ScriptApp.getProjectTriggers().forEach(t => {
+      if (t.getHandlerFunction() === 'kirimPengingat') ScriptApp.deleteTrigger(t);
+    });
+    ScriptApp.newTrigger('kirimPengingat').timeBased().atHour(JAM_PENGINGAT).everyDays(1).inTimezone(ZONA).create();
+    telegram('setMyCommands', { commands: [{ command: 'menu', description: 'Tampilkan tombol' }] });
+
+    const kode = Utilities.getUuid().slice(0, 8);
+    props.setProperty('KODE', kode);
+    // Apps Script tidak bisa membaca header, jadi kunci webhook dititipkan di URL.
+    const kunci = Utilities.getUuid();
     props.setProperty('KUNCI', kunci);
+    telegram('setWebhook', {
+      url: ScriptApp.getService().getUrl() + '?k=' + kunci, max_connections: 1, allowed_updates: ['message', 'callback_query']
+    });
+    return halaman('<p>Berhasil. Pencet tombol ini, lalu pencet <b>Mulai</b> di Telegram.</p>' +
+      '<a class="tombol" target="_top" href="https://t.me/' + aman(bot.username) + '?start=' + kode + '">Buka bot</a>');
+  } catch (e) {
+    props.deleteProperty('TOKEN');
+    console.error(e.message);
+    return halaman(formToken('Gagal: ' + e.message));
   }
-  telegram('setWebhook', {
-    url: url + '?k=' + kunci, max_connections: 1, allowed_updates: ['message', 'callback_query']
-  });
-  telegram('setMyCommands', { commands: [{ command: 'menu', description: 'Tampilkan tombol' }] });
-
-  ScriptApp.getProjectTriggers().forEach(t => {
-    if (['cekPesan', 'kirimPengingat'].includes(t.getHandlerFunction())) ScriptApp.deleteTrigger(t);
-  });
-  ScriptApp.newTrigger('kirimPengingat').timeBased().atHour(JAM_PENGINGAT).everyDays(1).inTimezone(ZONA).create();
-
-  if (props.getProperty('CHAT_ID')) {
-    console.log('Selesai. Bot @' + bot.username + ' sudah terhubung ke akunmu.');
-    return;
-  }
-  const kode = Utilities.getUuid().slice(0, 8);
-  props.setProperty('KODE', kode);
-  console.log('Buka @' + bot.username + ' di Telegram, lalu kirim:  /start ' + kode);
 }
 
 /* Jalankan dari editor kalau bot tidak membalas. */
@@ -82,6 +105,7 @@ function periksaWebhook() {
 
 /* Dipanggil Telegram. Balasannya HtmlService karena ContentService memberi redirect 302 yang dianggap gagal. */
 function doPost(e) {
+  if (e && e.parameter && e.parameter.token) return pasang(e.parameter.token.trim());
   const selesai = HtmlService.createHtmlOutput('ok');
   const kunci = PropertiesService.getScriptProperties().getProperty('KUNCI');
   if (!kunci || !e || !e.parameter || e.parameter.k !== kunci) return selesai;
@@ -266,7 +290,10 @@ function uraikan(teks, kini) {
 }
 
 function ambilSheet() {
-  const ss = SpreadsheetApp.getActive();
+  const props = PropertiesService.getScriptProperties();
+  const idSheet = props.getProperty('SHEET_ID');
+  const ss = idSheet ? SpreadsheetApp.openById(idSheet) : SpreadsheetApp.create('Bot Paket - Data');
+  if (!idSheet) props.setProperty('SHEET_ID', ss.getId());
   let sheet = ss.getSheetByName(NAMA_SHEET);
   if (!sheet) {
     sheet = ss.insertSheet(NAMA_SHEET);
@@ -354,7 +381,7 @@ function kirim(chatId, teks, tombol) {
 
 function telegram(metode, isi) {
   const token = PropertiesService.getScriptProperties().getProperty('TOKEN');
-  if (!token) throw new Error('TOKEN belum diisi di Setelan Project > Properti Skrip.');
+  if (!token) throw new Error('Bot belum dipasang. Buka URL aplikasi web dulu.');
   let respons;
   try {
     respons = UrlFetchApp.fetch('https://api.telegram.org/bot' + token.trim() + '/' + metode, {
