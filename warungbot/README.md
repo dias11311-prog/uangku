@@ -20,6 +20,8 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
 
 ## Kirim rekaman layar
 
+`warungbot daftar`: cuplikan tiap 10 detik, 8 menit per gambar, di Pictures/daftar.
+
 `warungbot video`: pilih rekaman, hasilnya potongan 3 menit di Movies/kecil.
 
 ## Yang otomatis

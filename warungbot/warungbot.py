@@ -147,8 +147,8 @@ def su_id():
     return su("id")
 
 
-def video():
-    """Kecilkan rekaman layar jadi potongan 3 menit supaya bisa dikirim."""
+def pilih_video():
+    """Tanya rekaman mana yang dipakai. (waktu, path)"""
     sd = os.environ.get("WARUNGBOT_SDCARD", "/sdcard")
     if not os.access(sd + "/Movies", os.R_OK) and shutil.which("termux-setup-storage"):
         subprocess.run(["termux-setup-storage"])
@@ -173,12 +173,44 @@ def video():
         print(f" {i}. {time.strftime('%d-%m %H:%M', time.localtime(t))}  {b / 1e9:.1f} GB  {os.path.basename(p)}")
     pilih = input("\nKetik nomor videonya lalu Enter: ").strip()
     if not pilih.isdigit() or not 1 <= int(pilih) <= len(ketemu):
-        sys.exit("Nomornya tidak ada di daftar. Ulangi: warungbot video")
+        sys.exit("Nomornya tidak ada di daftar. Ulangi perintahnya.")
     t, _, asal = ketemu[int(pilih) - 1]
     if not shutil.which("ffmpeg"):
         subprocess.run(["pkg", "install", "-y", "ffmpeg"])
         if not shutil.which("ffmpeg"):
-            sys.exit("GAGAL: ffmpeg tidak terpasang. Cek internet, lalu ulangi: warungbot video")
+            sys.exit("GAGAL: ffmpeg tidak terpasang. Cek internet, lalu ulangi.")
+    return t, asal
+
+
+def daftar():
+    """Daftar isi rekaman: cuplikan tiap 10 detik, 48 cuplikan (8 menit) per gambar."""
+    t, asal = pilih_video()
+    nama = time.strftime("daftar%d%m-%H%M", time.localtime(t))
+    sd = os.environ.get("WARUNGBOT_SDCARD", "/sdcard")
+    tujuan = os.path.join(sd, "Pictures", "daftar")
+    os.makedirs(tujuan, exist_ok=True)
+    print("\nDiproses, tunggu sampai muncul BERES. Video asli tidak diubah.\n")
+    r = subprocess.run(["ffmpeg", "-nostdin", "-y", "-v", "error", "-stats", "-skip_frame", "nokey", "-i", asal,
+                        "-an", "-vf", "fps=1/10:round=up,scale=400:-2,tile=6x8:padding=4", "-q:v", "4",
+                        os.path.join(tujuan, nama + "_%02d.jpg")])
+    selesai(r, tujuan, nama, "Pictures > daftar")
+
+
+def selesai(r, tujuan, nama, letak):
+    if r.returncode:
+        sys.exit("\nGAGAL. Kirim screenshot layar ini.")
+    if shutil.which("termux-media-scan"):
+        subprocess.run(["termux-media-scan", "-r", tujuan], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    print(f"\nBERES. Hasilnya di folder {letak}:\n")
+    for f in sorted(os.listdir(tujuan)):
+        if f.startswith(nama):
+            print(f"  {f}  {os.path.getsize(os.path.join(tujuan, f)) / 1e6:.1f} MB")
+
+
+def video():
+    """Kecilkan rekaman layar jadi potongan 3 menit supaya bisa dikirim."""
+    t, asal = pilih_video()
+    sd = os.environ.get("WARUNGBOT_SDCARD", "/sdcard")
     nama = time.strftime("rekam%d%m-%H%M", time.localtime(t))
     tujuan = os.path.join(sd, "Movies", "kecil")
     os.makedirs(tujuan, exist_ok=True)
@@ -188,19 +220,14 @@ def video():
                         "-maxrate", "1000k", "-bufsize", "2000k", "-force_key_frames", "expr:gte(t,n_forced*180)",
                         "-f", "segment", "-segment_time", "180", "-reset_timestamps", "1",
                         os.path.join(tujuan, nama + "_%02d.mp4")])
-    if r.returncode:
-        sys.exit("\nGAGAL. Kirim screenshot layar ini.")
-    if shutil.which("termux-media-scan"):
-        subprocess.run(["termux-media-scan", "-r", tujuan], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    print("\nBERES. Hasilnya di folder Movies > kecil:\n")
-    for f in sorted(os.listdir(tujuan)):
-        if f.startswith(nama):
-            print(f"  {f}  {os.path.getsize(os.path.join(tujuan, f)) / 1e6:.0f} MB")
+    selesai(r, tujuan, nama, "Movies > kecil")
 
 
 def main():
     if sys.argv[1:] == ["video"]:
         return video()
+    if sys.argv[1:] == ["daftar"]:
+        return daftar()
     os.makedirs(FOLDER, exist_ok=True)
     cfg = muat_setelan()
     hp = HP(cfg)
