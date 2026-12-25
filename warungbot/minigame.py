@@ -250,7 +250,8 @@ class Adu:
                 continue
             for _ in range(b["jumlah"][1] - b["jumlah"][0]):
                 m.hp.ketuk(*t)
-                m.jam.sleep(0.08)
+                m.jam.sleep(m.cfg["adu_jeda"])
                 ketuk += 1
+            break                           # satu barang, lalu baca ulang: pesanannya bisa sudah ganti
         # Beri waktu angka naik supaya barang tidak kelebihan.
         m.jam.sleep(0.45 if ketuk else 0.1)

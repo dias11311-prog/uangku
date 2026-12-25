@@ -64,6 +64,7 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 | `restock_maks_persen_uang` | Batas uang sekali belanja (70) |
 | `utang`, `minigame` | `false` untuk tidak menekan popup itu |
 | `adu_peringkat` | `true` supaya bot juga main di mode peringkat |
+| `adu_jeda` | Jeda antar ketukan di Adu Warung (0.35 detik) |
 | `sampingan` | `false` untuk mematikan kerja sampingan |
 | `sampingan_kelipatan` | Berhenti di sekian kali target (2 = bonus penuh) |
 | `energi_min` | Ngopi/makan di energi segini. `0` = mati |
