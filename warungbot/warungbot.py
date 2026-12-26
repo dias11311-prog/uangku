@@ -20,6 +20,7 @@ import numpy as np
 from baca import Pembaca
 from hp import HP, HPError, png
 from mesin import Mesin
+import saklar
 
 SINI = os.path.dirname(os.path.abspath(__file__))
 FOLDER = os.path.expanduser("~/.warungbot")     # setelan & tombol: tidak tersentuh update
@@ -45,8 +46,12 @@ def baca_png(data):
 
 def buat_panel(mesin, port):
     tangkapan = os.path.join(FOLDER, "tangkapan")
-    with open(os.path.join(SINI, "panel.html"), "rb") as f:
-        halaman = f.read()
+    berkas = {}
+    for jalur, nama, tipe in (("/", "panel.html", "text/html; charset=utf-8"), ("/ikon.png", "ikon.png", "image/png"),
+                              ("/manifest.webmanifest", "panel.webmanifest", "application/manifest+json"),
+                              ("/sw.js", "panel-sw.js", "text/javascript")):
+        with open(os.path.join(SINI, nama), "rb") as f:
+            berkas[jalur] = f.read(), tipe
 
     def layar(nama):
         if nama == "terakhir":
@@ -80,13 +85,15 @@ def buat_panel(mesin, port):
         def do_GET(self):
             if not self.sah():
                 return
-            if self.path == "/":
-                return self.kirim(halaman, "text/html; charset=utf-8")
+            if self.path in berkas:
+                return self.kirim(*berkas[self.path])
+            if self.path == "/setelan":
+                return self.kirim(saklar.daftar())
             if self.path == "/status":
                 return self.kirim({
                     "jalan": mesin.jalan, "status": mesin.status, "selesai": mesin.selesai,
                     "gagal": mesin.gagal, "log": mesin.log[-60:], "ada_layar": mesin.terakhir is not None,
-                    "tombol": [t["nama"] for t in mesin.tombol],
+                    "tombol": [t["nama"] for t in mesin.tombol], "setelan": saklar.keadaan(mesin.cfg),
                     "tangkapan": sorted(os.listdir(tangkapan), reverse=True)})
             if self.path.startswith("/layar/"):
                 try:
@@ -106,6 +113,8 @@ def buat_panel(mesin, port):
                 d = json.loads(self.rfile.read(min(int(self.headers.get("Content-Length", 0)), 5000)) or b"{}")
                 if self.path == "/ganti":
                     mesin.ganti_jalan()
+                elif self.path == "/atur":
+                    mesin.catat(saklar.atur(mesin.cfg, FOLDER, str(d["kunci"]), d["nilai"]))
                 elif self.path == "/ajari":
                     nama = re.sub(r"[^\w -]", "", str(d["nama"])).strip()[:30]
                     a = layar(str(d["layar"]))
@@ -247,7 +256,7 @@ def main():
         sys.exit("WarungBot sepertinya sudah jalan di sesi Termux lain.")
     threading.Thread(target=panel.serve_forever, daemon=True).start()
     volume = hp.dengar_volume(mesin.ganti_jalan)
-    mesin.catat("VERSI 15: panen padi, kebun buah, sembako cepat, semen dijatuhkan lurus di tengah")
+    mesin.catat("VERSI 16: panel baru dengan saklar per fitur")
     mesin.catat(f"WarungBot jalan. Panel: http://127.0.0.1:{cfg['port']}", True)
     if volume:
         mesin.catat(f"Volume {cfg['tombol_jeda'].title()} 2x cepat = jeda / lanjut")

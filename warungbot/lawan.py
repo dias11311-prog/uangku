@@ -20,9 +20,6 @@ class Preman(Lomba):
         super().__init__(mesin)
         self.pukul = False
 
-    def kenal(self, a):
-        return self.m.cfg["lawan_preman"] and self.m.bawaan.ada_judul(a, "lawan preman")
-
     @staticmethod
     def menyala(a):
         """(tangkis, pukul): tombol yang sedang boleh ditekan."""

@@ -70,8 +70,10 @@ class Popup:
         if self.hasil and self.hasil[0] == "Buka Warung" and \
                 (self.m.harian.sudah_tutup(a) or self.m.jam.time() < self.m.belanja.tunda_buka):
             self.hasil = None
+        # Popup yang saklarnya dimatikan: dikenal, tapi dibiarkan untuk pemain.
+        self.diam = self.hasil is None and any(self.pilih[n] not in (None, "buka_warung") for n in t)
         self.biarkan = bool(self.hasil) and self.hasil[0] == "Lanjut" and self.hasil_mancing(a)
-        return self.hasil is not None
+        return self.diam or self.hasil is not None
 
     def hasil_mancing(self, a):
         """Kartu hasil mancing: jangan dilanjutkan sendiri, pemain bisa memilih kali 2 lewat iklan."""
@@ -82,6 +84,10 @@ class Popup:
         return self.m.konteks in ("mancing", "luar")
 
     def kerja(self, a):
+        if self.diam:
+            self.m.status = "popup ini dimatikan di panel, kamu yang pilih"
+            self.m.jam.sleep(0.4)
+            return
         nama, (x, y) = self.hasil
         if self.biarkan:
             self.m.status = "hasil mancing: Lanjut atau kali 2, kamu yang pilih"
@@ -90,7 +96,7 @@ class Popup:
         if nama == "Kasih utang":
             self.m.jam.sleep(0.3)           # popupnya bisa masih bergerak masuk
             b = self.m._frame()
-            if b is None or not self.kenal(b) or self.hasil[0] != nama:
+            if b is None or not self.kenal(b) or self.diam or self.hasil[0] != nama:
                 return
             return self.utang(b, *self.hasil[1])
         self.m.catat("popup: " + nama)

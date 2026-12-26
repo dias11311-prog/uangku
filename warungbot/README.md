@@ -18,6 +18,10 @@ Di game: Pengaturan, pilih cara melayani **Klik** (bukan Seret).
 
 Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah`). Panel: http://127.0.0.1:8765
 
+Di panel ada saklar per fitur, saklar per minigame, target stok, dan batas energi. Semuanya langsung berlaku dan tetap
+tersimpan setelah update. Yang dimatikan tidak disentuh bot, kamu yang main. Supaya ada ikonnya di layar utama: buka panel
+di Chrome, menu titik tiga, **Tambahkan ke layar utama**. Menyalakan bot dari mati tetap lewat Termux.
+
 ## Kirim rekaman layar
 
 `warungbot daftar`: cuplikan tiap 10 detik, 8 menit per gambar, di Pictures/daftar.
@@ -70,7 +74,7 @@ disimpan ke `/sdcard/WarungBot/` supaya bisa ditambahkan.
 
 ## Setelan
 
-Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketuk": 0.2}`.
+Paling gampang lewat panel. Untuk yang tidak ada di panel, buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketuk": 0.2}`.
 
 | Kunci | Arti |
 |---|---|
@@ -88,6 +92,8 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 | `utang_dana` | `false` supaya utang selalu dicatat di buku |
 | `adu_peringkat` | `true` supaya bot juga main di mode peringkat |
 | `adu_jeda` | Jeda antar ketukan di Adu Warung (0.35 detik) |
+| `melayani` | `false` supaya bot tidak melayani pembeli |
+| `game_mati` | Minigame yang tidak dimainkan bot, contoh `["angkut"]` |
 | `sampingan` | `false` untuk mematikan kerja sampingan |
 | `sampingan_kelipatan` | Berhenti di sekian kali target (2 = bonus penuh) |
 | `upah_otomatis` | `true` supaya bot langsung menerima upah biasa |

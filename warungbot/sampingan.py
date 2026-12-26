@@ -25,8 +25,6 @@ class Lomba:
         return self.judul[0]
 
     def kenal(self, a):
-        if not self.m.cfg["sampingan"]:
-            return False
         return any(self.m.bawaan.ada_judul(a, j) for j in self.judul)
 
     def skor(self, a):

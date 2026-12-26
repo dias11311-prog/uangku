@@ -356,7 +356,7 @@ class Mancing:
         sudah_lempar = False
         mulai = m.jam.time()
         cepat = None                        # sesudah melempar cukup baca tulisan dan panel tegangan
-        while m.jalan and m.jam.time() - mulai < 120:
+        while m.jalan and m.cfg["mancing"] and m.jam.time() - mulai < 120:
             waktu = m.jam.time()
             a = m._frame(cepat)
             if a is None or not self.kenal(a):

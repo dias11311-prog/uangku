@@ -1,45 +1,97 @@
 <!DOCTYPE html>
-<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>WarungBot</title>
+<html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>WarungBot</title><link rel="manifest" href="/manifest.webmanifest"><link rel="icon" href="/ikon.png"><meta name="theme-color" content="#e6efff">
 <style>
-body{font:16px/1.5 system-ui,sans-serif;margin:0 auto;padding:16px;max-width:760px;background:#14171c;color:#eceff3}
-h2{font-size:18px;margin:28px 0 8px}
-button,select,input{font:inherit;min-height:46px;padding:0 14px;border-radius:8px;border:1px solid #59616e;background:#242a33;color:inherit}
-button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #ffd45c}
-#ganti{width:100%;min-height:60px;background:#ffd45c;color:#221a00;border:0;font-weight:700}
-.baris{display:flex;gap:8px;flex-wrap:wrap}.baris>*{flex:1 1 150px;min-width:0}
-#wadah{position:relative;overflow:auto;margin:8px 0;border:1px solid #59616e}
+:root{--text:#0f1b36;--muted:#56637e;--blue:#2457d6;--line:rgba(36,87,214,.14)}
+*{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
+body{font:16px/1.45 Inter,system-ui,Roboto,sans-serif;color:var(--text);background:#e3edff;padding:calc(16px + env(safe-area-inset-top,0px)) 16px 48px}
+main{max-width:1000px;margin:auto}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #3d7bff;outline-offset:2px}
+h1{font-size:22px;letter-spacing:-.02em}
+h2{font-size:16px;margin-bottom:4px}
+section,details{background:rgba(255,255,255,.88);border-radius:24px;padding:16px;margin-top:14px;break-inside:avoid}
+#utama{background:var(--blue);color:#fff;display:flex;align-items:center;gap:16px;padding:20px}
+#utama.jeda{background:#44506a}#utama.putus{background:#a32a2a}
+#utama>div{flex:1;min-width:0}
+#utama p{font-size:15px;overflow-wrap:anywhere}
+#ganti{flex:none;min-height:56px;min-width:104px;padding:0 20px;border:0;border-radius:28px;background:#fff;color:var(--text);font-weight:700}
+.putus #ganti{display:none}
+#kisi{columns:2;column-gap:14px;margin-top:14px}#kisi section{margin:0 0 14px}#kisi+details{margin-top:0}
+@media(max-width:699px){#kisi{columns:1}}
+label.b{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 0;border-top:1px solid var(--line);cursor:pointer}
+h2+label.b{border:0}
+label.b span{flex:1;min-width:0}
+small{display:block;color:var(--muted);font-size:13.5px}
+input[type=checkbox]{appearance:none;flex:none;width:50px;height:30px;border-radius:15px;background:#8c97ad;position:relative;transition:background .15s;cursor:pointer}
+input[type=checkbox]::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:transform .15s}
+input[type=checkbox]:checked{background:var(--blue)}input[type=checkbox]:checked::after{transform:translateX(20px)}
+input:disabled{opacity:.4}
+.isi{flex:none;width:88px;min-height:46px;text-align:center;border:1px solid #8c97ad;border-radius:12px;background:#fff;font-weight:600}
+.isi.salah{border:2px solid #c42f2f}
+summary{font-weight:700;cursor:pointer;min-height:28px}
+details>*+*{margin-top:12px}
+.baris{display:flex;gap:8px;flex-wrap:wrap}.baris>*{flex:1 1 150px;min-width:0;min-height:46px;border-radius:12px;border:1px solid #8c97ad;background:#fff;padding:0 14px}
+#wadah{position:relative;overflow:auto;border-radius:12px}
 #gbr{display:block;width:1200px;max-width:none}
 #titik{position:absolute;width:36px;height:36px;margin:-18px 0 0 -18px;border:3px solid #ff3b5c;pointer-events:none}
-pre{white-space:pre-wrap;font-size:13px;background:#0c0e11;padding:10px;max-height:300px;overflow:auto}
-li{margin:6px 0}
-</style></head><body>
-<p id="status" aria-live="polite">Menghubungkan...</p>
-<button id="ganti">Jeda / lanjut</button>
-<h2>Ajari tombol</h2>
-<p>Untuk pop-up atau tombol yang belum dikenal bot. Pilih layar, sentuh tombolnya di gambar, beri nama, simpan.
-Bot akan menekannya tiap kali tombol itu muncul. Jangan ajarkan tombol beli, iklan, atau pembayaran uang asli.</p>
+#tombol{list-style:none;padding:0}#tombol li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0}
+#tombol button{min-height:44px;padding:0 14px;border:0;background:none;color:#c42f2f;font-weight:600}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;max-height:320px;overflow:auto}
+#pesan:empty{display:none}
+#galat{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;padding:14px 16px;border-radius:14px;background:#0f1b36;color:#fff}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body><main>
+<h1>WarungBot</h1>
+<section id="utama"><div><h2 id="keadaan">Menghubungkan</h2><p id="status" aria-live="polite"></p><p id="hitung"></p></div><button id="ganti">Jeda</button></section>
+<div id="kisi"></div>
+<details><summary>Ajari tombol</summary>
+<p>Untuk popup atau tombol yang belum dikenal bot. Pilih layar, sentuh tombolnya di gambar, beri nama, simpan. Bot akan menekannya tiap kali muncul. Jangan ajarkan tombol beli, iklan, atau pembayaran uang asli.</p>
 <div class="baris"><select id="pilih" aria-label="Pilih layar"></select><button id="muat">Tampilkan</button></div>
 <div id="wadah" hidden><img id="gbr" alt="Layar game"><div id="titik" hidden></div></div>
-<div class="baris"><input id="nama" placeholder="Nama tombol, mis. tutup popup" aria-label="Nama tombol"><button id="simpan">Simpan tombol</button></div>
-<p id="pesan" aria-live="polite"></p>
-<ul id="tombol"></ul>
-<h2>Catatan</h2><pre id="log"></pre>
+<div class="baris"><input id="nama" placeholder="Nama tombol" aria-label="Nama tombol"><button id="simpan">Simpan tombol</button></div>
+<p id="pesan" aria-live="polite"></p><ul id="tombol"></ul></details>
+<details open><summary>Catatan</summary><pre id="log"></pre></details>
+</main><p id="galat" role="alert" hidden></p>
 <script>
-const $=i=>document.getElementById(i);let titik=null,layar=null,daftar='';
-const kirim=async(p,d)=>{const r=await fetch(p,{method:'POST',headers:{'X-WarungBot':'1'},body:JSON.stringify(d||{})});await segar();return r.ok};
+const $=i=>document.getElementById(i),el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
+let titik=null,layar=null,daftar='',tombol='',sibuk=0,waktu;
+const galat=t=>{$('galat').textContent=t;$('galat').hidden=false;clearTimeout(waktu);waktu=setTimeout(()=>$('galat').hidden=true,5000)};
+const kirim=async(p,d)=>{sibuk++;try{return(await fetch(p,{method:'POST',headers:{'X-WarungBot':'1'},body:JSON.stringify(d||{})})).ok}catch(e){return false}finally{sibuk--;segar()}};
+const isian={};
+async function bangun(){
+ const d=await(await fetch('/setelan')).json(),kisi=[];
+ for(const[judul,isi]of d.fitur)kisi.push(el('section',{},el('h2',{textContent:judul}),...isi.map(([k,n,ket])=>{
+  const c=isian[k]=el('input',{type:'checkbox',id:k,disabled:true});c.setAttribute('role','switch');if(judul==='Kerja sampingan')c.dataset.kerja=1;
+  c.onchange=async()=>{if(!await kirim('/atur',{kunci:k,nilai:c.checked}))galat(n+' gagal diubah. Coba lagi.')};
+  return el('label',{className:'b'},el('span',{},n,...(ket?[el('small',{textContent:ket})]:[])),c)})));
+ kisi.push(el('section',{},el('h2',{textContent:'Stok dan energi'}),...d.angka.map(([k,n,sat,a,b])=>{
+  const c=isian[k]=el('input',{className:'isi',id:k,disabled:true,inputMode:a===null?'text':'numeric'});
+  c.onchange=async()=>{const v=c.value.trim(),nilai=a===null?v:/^\d+$/.test(v)?+v:null,ok=nilai!==null&&await kirim('/atur',{kunci:k,nilai});
+   c.classList.toggle('salah',!ok);if(!ok)galat(a===null?'Tulis jamnya seperti 18.30.':`${n}: isi angka ${a} sampai ${b}.`)};
+  return el('label',{className:'b'},el('span',{},n,...(sat?[el('small',{textContent:sat})]:[])),c)})));
+ $('kisi').replaceChildren(...kisi)}
 async function segar(){
- try{const s=await(await fetch('/status')).json();
-  $('status').textContent=`${s.jalan?'Jalan':'Jeda'}: ${s.status}. Selesai ${s.selesai}, gagal ${s.gagal}.`;
-  $('ganti').textContent=s.jalan?'Jeda':'Lanjut';$('log').textContent=s.log.slice().reverse().join('\n');
-  const o=[...(s.ada_layar?['terakhir']:[]),...s.tangkapan],k=o.join();
-  if(k!==daftar){daftar=k;const v=$('pilih').value;$('pilih').replaceChildren(...o.map(n=>new Option(n,n)));if(o.includes(v))$('pilih').value=v}
-  $('tombol').replaceChildren(...s.tombol.map(n=>{const l=document.createElement('li'),b=document.createElement('button');b.textContent='Hapus';b.onclick=()=>kirim('/lupakan',{nama:n});l.append(n+' ',b);return l}));
- }catch(e){$('status').textContent='Bot tidak jalan. Buka Termux, ketik: warungbot'}}
-$('ganti').onclick=()=>kirim('/ganti');
+ if(sibuk)return;
+ let s;try{s=await(await fetch('/status')).json()}catch(e){
+  $('utama').className='putus';$('keadaan').textContent='Bot mati';$('status').textContent='Buka Termux, ketik warungbot, lalu Enter.';$('hitung').textContent='';
+  for(const c of Object.values(isian))c.disabled=true;return}
+ if(sibuk)return;
+ if(!Object.keys(isian).length)await bangun();
+ $('utama').className=s.jalan?'':'jeda';$('keadaan').textContent=s.jalan?'Bot jalan':'Bot dijeda';$('status').textContent=s.jalan?s.status:'Tekan Lanjut atau volume 2x cepat.';
+ $('hitung').textContent=`${s.selesai} pesanan selesai, ${s.gagal} gagal`;$('ganti').textContent=s.jalan?'Jeda':'Lanjut';
+ for(const[k,c]of Object.entries(isian)){const v=s.setelan[k];c.disabled=k.startsWith('game:')&&c.dataset.kerja&&!s.setelan.sampingan;
+  if(c.type==='checkbox')c.checked=v;else if(document.activeElement!==c&&!c.classList.contains('salah'))c.value=v}
+ const lg=s.log.slice().reverse().join('\n');if($('log').textContent!==lg)$('log').textContent=lg;
+ const o=[...(s.ada_layar?['terakhir']:[]),...s.tangkapan],k=o.join();
+ if(k!==daftar){daftar=k;const v=$('pilih').value;$('pilih').replaceChildren(...o.map(n=>new Option(n,n)));if(o.includes(v))$('pilih').value=v}
+ if(s.tombol.join()!==tombol){tombol=s.tombol.join();$('tombol').replaceChildren(...s.tombol.map(n=>el('li',{},n,el('button',{textContent:'Hapus',ariaLabel:'Hapus '+n,onclick:()=>kirim('/lupakan',{nama:n})}))))}}
+$('ganti').onclick=async()=>{if(!await kirim('/ganti'))galat('Bot tidak menjawab.')};
 $('muat').onclick=()=>{layar=$('pilih').value;titik=null;$('titik').hidden=true;if(layar){$('gbr').src='/layar/'+layar+'?'+Date.now();$('wadah').hidden=false}};
 $('gbr').onclick=e=>{const g=$('gbr'),k=g.naturalWidth/g.clientWidth;titik=[Math.round(e.offsetX*k),Math.round(e.offsetY*k)];$('titik').style.left=e.offsetX+'px';$('titik').style.top=e.offsetY+'px';$('titik').hidden=false};
 $('simpan').onclick=async()=>{const n=$('nama').value.trim();if(!titik||!n){$('pesan').textContent='Sentuh tombolnya di gambar dan isi namanya dulu.';return}
  $('pesan').textContent=await kirim('/ajari',{layar,nama:n,x:titik[0],y:titik[1]})?'Tersimpan: '+n:'Gagal menyimpan. Pilih ulang layarnya.'};
-segar();setInterval(segar,2000);
+if('serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{});
+bangun().catch(()=>{}).then(segar);setInterval(()=>{if(!document.hidden)segar()},2000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)segar()});
 </script></body></html>

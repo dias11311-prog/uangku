@@ -11,6 +11,8 @@
   "tombol_jeda": "atas",
   "port": 8765,
 
+  "melayani": true,
+  "game_mati": [],
   "utang": true,
   "utang_dana": true,
   "tagih_penuh": true,

@@ -19,7 +19,7 @@ from minigame import Adu, Bungkus, Kembalian, Popup
 from laundry import Laundry
 from padi import Padi
 from lawan import Preman, Tebak
-from sampingan import (Antar, Cuci, Energi, Gosok, Jalan, Kebun, Noda, Obrolan, Packing, Pel, Pilih, Rengginang,
+from sampingan import (Antar, Cuci, Energi, Gosok, Jalan, Kebun, Lomba, Noda, Obrolan, Packing, Pel, Pilih, Rengginang,
                        Selipan)
 from tampilan import Jari, Tampilan
 
@@ -397,6 +397,22 @@ class Mesin:
         elif modul.nama not in ("popup", "selipan", "obrolan"):
             self.konteks = "kerja"
 
+    def _dimatikan(self, modul, a):
+        """True kalau minigame ini dimatikan di panel: layarnya dikenal, tapi pemain yang main."""
+        n = modul.nama
+        if n == "nasi kotak" and self.bawaan.ada_judul(a, "sembako"):
+            n = "sembako"
+        if n == "lawan preman":
+            return not self.cfg["lawan_preman"]
+        return n in self.cfg["game_mati"] or (isinstance(modul, Lomba) and n != "tebak" and not self.cfg["sampingan"])
+
+    def _kerjakan(self, modul, a):
+        if self._dimatikan(modul, a):
+            self.status = "dimatikan di panel, kamu yang main"
+            self.jam.sleep(0.4)
+        else:
+            modul.kerja(a)
+
     def langkah(self):
         """Satu putaran. Dipanggil terus oleh program utama."""
         if not self.jalan:
@@ -429,7 +445,7 @@ class Mesin:
         # Minigame butuh cepat: cek dulu apakah masih di layar yang sama seperti tadi.
         if self._modul_akhir and self._modul_akhir.kenal(a):
             self.terakhir = a
-            self._modul_akhir.kerja(a)
+            self._kerjakan(self._modul_akhir, a)
             return
         self._modul_akhir = None
         p = self.pembaca.pesanan(a)
@@ -442,7 +458,7 @@ class Mesin:
                     self.terakhir = a
                     self.iklan.kenal_game()
                     self._catat_konteks(modul)
-                    modul.kerja(a)
+                    self._kerjakan(modul, a)
                     return
         else:
             self.terakhir, self.konteks = a, "warung"
@@ -450,6 +466,10 @@ class Mesin:
         belum = p and any(not b["lengkap"] and (b["jumlah"] is None or b["jumlah"][0] < b["jumlah"][1]) for b in p)
         if belum:
             self._asing_sejak = None
+            if not self.cfg["melayani"]:
+                self.status = "melayani dimatikan di panel, kamu yang layani"
+                self.jam.sleep(0.4)
+                return
             self.layani(a, p)
             return
         t = self._tombol_terlihat(a) if self.hp.game_di_depan() else None
