@@ -92,6 +92,11 @@ def png(a):
         blok(b"IDAT", zlib.compress(baris.tobytes(), 2)) + blok(b"IEND", b"")
 
 
+def dalam(x, y):
+    """Titik usapan dijauhkan dari tepi layar: di sana Android membacanya sebagai Home, Kembali, atau tirai."""
+    return min(max(int(x), 110), 2290), min(max(int(y), 50), 1000)
+
+
 class HP:
     def __init__(self, cfg):
         self.cfg = cfg
@@ -138,11 +143,12 @@ class HP:
             f"input swipe {int(x)} {int(y)} {int(x)} {int(y)} {ms}" for x, y in titik), 15)
 
     def seret(self, x, y, x2, y2, ms=350):
-        self._input(f"input swipe {int(x)} {int(y)} {int(x2)} {int(y2)} {int(ms)}")
+        self.seret_banyak([(x, y, x2, y2, ms)])
 
     def seret_banyak(self, garis):
         """Banyak seretan berurutan dalam satu perintah: [(x, y, x2, y2, ms), ...]."""
-        self._input("; ".join("input swipe " + " ".join(str(int(v)) for v in g) for g in garis), 20)
+        self._input("; ".join("input swipe " + " ".join(str(int(v)) for v in (*dalam(*g[:2]), *dalam(*g[2:4]), g[4]))
+                              for g in garis), 20)
 
     def tahan(self, x, y, ms):
         self._input(f"input swipe {int(x)} {int(y)} {int(x)} {int(y)} {int(ms)}")
@@ -164,12 +170,27 @@ class HP:
 
     def telusuri(self, titik):
         """Satu usapan yang berbelok mengikuti `titik`."""
+        titik = [dalam(*t) for t in titik]
         if self._punya_tahan():
             jenis = ["DOWN"] + ["MOVE"] * (len(titik) - 1)
             self._input("; ".join(f"input motionevent {j} {x} {y}" for j, (x, y) in zip(jenis, titik)) +
                         f"; input motionevent UP {titik[-1][0]} {titik[-1][1]}", 15)
         else:
             self._input("; ".join(f"input swipe {a[0]} {a[1]} {b[0]} {b[1]} 60" for a, b in zip(titik, titik[1:])), 15)
+
+    # Jari yang ditahan sambil layarnya dibaca, supaya bisa digeser dan dilepas tepat waktu.
+    def mulai_tahan(self, x, y):
+        """False kalau Android-nya tidak mendukung."""
+        if not self._punya_tahan():
+            return False
+        self._input(f"input motionevent DOWN {int(x)} {int(y)}")
+        return True
+
+    def geser_tahan(self, x, y):
+        self._input(f"input motionevent MOVE {int(x)} {int(y)}")
+
+    def lepas(self, x, y):
+        self._input(f"input motionevent UP {int(x)} {int(y)}")
 
     def tunggu(self, t):
         t.join(10)

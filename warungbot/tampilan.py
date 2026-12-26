@@ -110,6 +110,15 @@ class Jari:
     def tahan_latar(self, x, y, *k):
         return self.asli.tahan_latar(*self._t(x, y), *k)
 
+    def mulai_tahan(self, x, y):
+        return self.asli.mulai_tahan(*self._t(x, y))
+
+    def geser_tahan(self, x, y):
+        return self.asli.geser_tahan(*self._t(x, y))
+
+    def lepas(self, x, y):
+        return self.asli.lepas(*self._t(x, y))
+
     def seret(self, x0, y0, x1, y1, *k):
         return self.asli.seret(*self._t(x0, y0), *self._t(x1, y1), *k)
 

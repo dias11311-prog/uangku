@@ -23,6 +23,7 @@ LEBAR_BIDIK = (500, 545)                            # lebar tulisan "Tahan layar
 
 BENTUK = 0.65                                       # kemiripan minimal bulatan ikan di tampilan baru
 # Yang dibaca selagi menunggu ikan: baris tulisan dan panel tegangan. Letaknya bisa geser sedikit.
+PETAK_BIDIK = [(560, 800, 370, 1780)]               # airnya saja, selagi mengikuti cincin bidik
 PETAK_CEPAT = [(383, 438, 780, 1500), (470, 582, 850, 1430)]
 
 
@@ -31,14 +32,16 @@ class Mancing:
 
     def __init__(self, mesin):
         self.m = mesin
-        self.berkas = os.path.join(mesin.folder, "pancing.json")
+        self.berkas = os.path.join(mesin.folder, "pancing2.json")
         try:
             with open(self.berkas) as f:
-                self.gain = float(json.load(f)["gain"])
+                self.gain = min(1.6, max(0.6, float(json.load(f)["gain"])))
         except (OSError, ValueError, KeyError, TypeError):
             self.gain = 1.0
         self.gagal = 0
         self.foto = {}
+        self.laju, self.tunda, self.lama = 1.0, 0.0, None    # gerak cincin dibanding rekaman lama, dipelajari tiap lemparan
+        self.jauh = None                    # sejak kapan semua bulatan di luar jangkauan
         self.incar, self.abaikan = 0, 0.0   # lemparan beruntun ke bulatan emas yang belum kena
 
     def kenal(self, a):
@@ -212,7 +215,77 @@ class Mancing:
                 return (430 + x + w / 2) / S, (560 + y + h / 2) / S
         return None
 
+    def cincin_baru(self, a, awal):
+        """Cincin bidik dicari dari yang berubah jadi emas sejak sebelum layar ditahan."""
+        c = self.cincin(a)
+        if c:
+            return c
+        r, q = a[560:800, 370:1780].astype(np.int16), awal[560:800, 370:1780].astype(np.int16)
+        m = (r[..., 0] > 190) & (r[..., 1] > 140) & (r[..., 0] - r[..., 2] > 70) & (np.abs(r - q).max(2) > 50)
+        y, x = np.nonzero(m)
+        if len(x) < 40:
+            return None
+        (x0, x1), (y0, y1) = np.percentile(x, (3, 97)), np.percentile(y, (3, 97))
+        if not (30 < x1 - x0 < 260 and y1 - y0 < 110):
+            return None
+        return (370 + (x0 + x1) / 2) / S, (560 + (y0 + y1) / 2) / S
+
     # ---------- main ----------
+    def bidik(self, a, ikan, x, t):
+        """Tahan layar, ikuti cincinnya, geser jari sampai lurus ke ikan, lepas saat jaraknya pas.
+
+        t: lama tahan menurut rekaman lama, dipakai selama cincinnya belum kelihatan.
+        False kalau Android-nya tidak bisa menahan sambil membaca layar.
+        """
+        m, jam = self.m, self.m.jam
+        waktu = lambda y: float(np.interp(-y, [-y for _, y in TAHAN], [t for t, _ in TAHAN]))
+        mulai = jam.time()
+        if not m.hp.mulai_tahan(x * S, 560 * S):
+            return False
+        telat = min(0.15, (jam.time() - mulai) * 0.6)       # perintah sampai ke game terlambat segini
+        mulai += telat
+        lepas, jejak, laju = mulai + self.tunda + self.laju * t, [], self.laju
+        try:
+            while jam.time() - mulai < 2.5:
+                t1 = jam.time()
+                if self.lama and lepas - telat - t1 < self.lama * 1.2:
+                    jam.sleep(max(0, lepas - telat - t1))   # tidak sempat membaca layar sekali lagi
+                    break
+                b = m._frame(PETAK_BIDIK)
+                lama = jam.time() - t1
+                c = self.cincin_baru(b, a) if b is not None else None
+                if c and CAKRAWALA + 40 < c[1]:
+                    saat = t1 + lama * 0.4
+                    jejak.append((saat, waktu(c[1])))
+                    if len(jejak) > 1 and jejak[-1][1] - jejak[0][1] > 0.12:
+                        laju = min(2.0, max(0.5, (saat - jejak[0][0]) / (jejak[-1][1] - jejak[0][1])))
+                    lepas = saat + laju * (waktu(ikan[1]) - waktu(c[1]))
+                    skala = (Y_DEKAT - CAKRAWALA) / (c[1] - CAKRAWALA)
+                    asli = (c[0] - POROS_X) * skala         # arah cincin, diukur di garis terdekat
+                    if abs(x - POROS_X) > 60 and 0.4 < asli / (x - POROS_X) < 2.5:
+                        self.gain = min(1.6, max(0.6, 0.5 * self.gain + 0.5 * asli / (x - POROS_X)))
+                    mau = (ikan[0] - POROS_X) * (Y_DEKAT - CAKRAWALA) / (ikan[1] - CAKRAWALA)
+                    if abs(mau - asli) > 10:
+                        x = min(max(x + (mau - asli) / self.gain, 300), 1160)
+                        m.hp.geser_tahan(x * S, 560 * S)
+                    if self.foto.get("mancing-bidik", 0) < 3:
+                        self.simpan(b, "mancing-bidik", 3)
+                sisa = lepas - telat - jam.time()
+                if sisa < lama * 1.3 + 0.05:
+                    jam.sleep(max(0, sisa))
+                    break
+        finally:
+            m.hp.lepas(x * S, 560 * S)
+        if jejak:
+            self.laju, self.lama = laju, lama
+            self.tunda = min(0.4, max(-0.2, jejak[-1][0] - laju * jejak[-1][1] - mulai))
+            with open(self.berkas, "w") as f:
+                json.dump({"gain": self.gain}, f)
+        else:
+            m.catat("cincin bidik tidak kelihatan, lemparan pakai hitungan")
+            self.simpan(a, "mancing-tanpa-cincin")
+        return True
+
     def simpan(self, a, alasan, kali=1):
         """Layar mancing mirip semua, jadi dibatasi per alasan, bukan per kemiripan."""
         if self.m.hp.baru and self.foto.get(alasan, 0) < kali:
@@ -236,16 +309,25 @@ class Mancing:
         ikan = langka[:1] or (self.ikan(a) if gelap is None else gelap)
         if not ikan:
             m.jam.sleep(0.3)
-            return
+            return False
         # Ikan yang paling dekat ke tengah jangkauan paling mudah kena.
         jari = lambda i: POROS_X + ((i[0] - POROS_X) * (Y_DEKAT - CAKRAWALA) / (i[1] - CAKRAWALA)) / self.gain
-        bisa = [i for i in ikan if 300 < jari(i) < 1160 and 428 < i[1] < 560] or ikan
+        bisa = [i for i in ikan if 300 < jari(i) < 1160 and 428 < i[1] < 560]
+        if not bisa:                        # melempar asal cuma membuang 5 energi: tunggu yang lebih dekat
+            self.jauh = self.jauh or m.jam.time()
+            if m.jam.time() - self.jauh < 6:
+                m.jam.sleep(0.3)
+                return False
+            bisa = ikan
+        self.jauh = None
         i = min(bisa, key=lambda i: abs(i[1] - 480))
         x = min(max(jari(i), 300), 1160)
         t = float(np.interp(-i[1], [-y for _, y in TAHAN], [t for t, _ in TAHAN]))
         t += (0, -0.08, 0.08)[self.gagal % 3] + cfg["mancing_geser_detik"]
         ms = int(1000 * max(0.06, t))
         m.catat(f"lempar pancing, tahan {ms} ms")
+        if self.bidik(a, i, x, ms / 1000):
+            return True
         proses = m.hp.tahan_latar(x * S, 560 * S, ms)
         c = self.cincin(m.hp.layar()) if ms > 450 else None
         m.hp.tunggu(proses)
@@ -295,7 +377,8 @@ class Mancing:
                     m.hp.ketuk(568, 409)            # tombol Selesai
                     m.jam.sleep(2)
                     return
-                self.lempar(a)
+                if self.lempar(a) is False:
+                    return
                 cepat = PETAK_CEPAT
                 self.gagal += 1
                 sudah_lempar = True

@@ -164,20 +164,16 @@ class Gosok(Lomba):
     def noda(a):
         """Titik tengah tiap noda di sajadah, dari kiri ke kanan. None kalau sajadahnya belum pas."""
         r = iris(a, 700, 408, 1704, 868)[::4, ::4].astype(np.float32)
-        t = np.median(r.reshape(-1, 3), 0)
-        w = int(t.argmax())
         sisi = iris(a, 640, 500, 668, 800).mean((0, 1)), iris(a, 1740, 500, 1770, 800).mean((0, 1))
-        if t.max() - t.min() < 45 or any(s.min() < 130 for s in sisi):
-            return None
-        lain = [i for i in range(3) if i != w]
-        jenuh = (r[..., w] - r[..., lain].max(2)) / (r.max(2) + 1)
-        dasar = np.median(jenuh)
-        emas = (r[..., 0] > 165) & (r[..., 1] > 125)
-        if w == 0:                          # sajadah merah: noda kelihatan dari hijau yang naik
-            m = (r[..., 1] - r[..., 2] > 12) | (jenuh < dasar * 0.6)
-        else:
-            m = jenuh < dasar * 0.35
-        m &= ~emas & (r.max(2) < 160)
+        if any(s.min() < 130 for s in sisi):
+            return None                     # lantai belum kelihatan di kiri-kanannya: masih meluncur
+        # Warna sajadahnya macam-macam. Nodanya selalu coklat, jadi yang dicari coklat gelap yang
+        # rona warnanya lain dari sajadah; bayangan dan sinar jendela tidak mengubah rona.
+        rona = r / (r.sum(2, keepdims=True) + 1)
+        dasar = np.median(rona.reshape(-1, 3), 0)
+        beda = np.abs(rona - dasar).sum(2)
+        coklat = (r[..., 0] > r[..., 1] + 6) & (r[..., 1] > r[..., 2] + 4) & (r[..., 1] > r[..., 0] * 0.5)
+        m = coklat & (beda > 0.09) & (r.max(2) < 135)
         # Buang garis tipis: yang dihitung hanya bidang penuh.
         p = np.pad(m, 2).astype(np.int32).cumsum(0).cumsum(1)
         isi = p[4:, 4:] - p[:-4, 4:] - p[4:, :-4] + p[:-4, :-4]

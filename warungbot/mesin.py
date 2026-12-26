@@ -16,6 +16,7 @@ from iklan import Iklan
 from layar import Bawaan
 from mancing import Mancing
 from minigame import Adu, Bungkus, Kembalian, Popup
+from laundry import Laundry
 from lawan import Preman, Tebak
 from sampingan import (Antar, Cuci, Energi, Gosok, Jalan, Kebun, Noda, Obrolan, Packing, Pel, Pilih, Rengginang,
                        Selipan)
@@ -76,7 +77,7 @@ class Mesin:
         self.harian = Harian(self)
         self.modul = [Popup(self), Kembalian(self), Bungkus(self), Adu(self), Mancing(self),
                       Pilih(self), Pel(self), Gosok(self), Kebun(self), Cuci(self), Noda(self), Packing(self), Antar(self), Angkut(self), Rengginang(self),
-                      StokKurang(self), BelumDiukur(self), Preman(self), Tebak(self), Selipan(self), Obrolan(self), Jalan(self)]
+                      StokKurang(self), BelumDiukur(self), Preman(self), Tebak(self), Laundry(self), Selipan(self), Obrolan(self), Jalan(self)]
         self.energi = Energi(self)
         self.iklan = Iklan(self)
         self._modul_akhir = None
@@ -254,7 +255,7 @@ class Mesin:
             self.hp.ketuk_banyak(titik, self.jeda)
 
     def layani(self, layar, pesanan):
-        mulai = self.jam.time()
+        mulai, sebagian = self.jam.time(), False
         # Kalau ada yang belum jelas (kertas masih bergerak), baca ulang sampai dua kali sama.
         for _ in range(8):
             if all(b["lengkap"] or (b["nama"] and b["jumlah"]) for b in pesanan):
@@ -264,8 +265,13 @@ class Mesin:
             layar, pesanan = self._baca()
             if not pesanan:
                 return
-            if [(b["nama"], b["jumlah"]) for b in pesanan] == lama and \
-                    all(b["jumlah"] or b["lengkap"] for b in pesanan):
+            kini = [(b["nama"], b["jumlah"]) for b in pesanan]
+            if kini == lama and all(b["jumlah"] or b["lengkap"] for b in pesanan):
+                break
+            # Kertasnya diam tapi satu-dua angka tertutup tulisan "+Rp5.000": kerjakan yang jelas dulu.
+            jelas = [b for b in pesanan if b["nama"] and b["jumlah"] and b["jumlah"][0] < b["jumlah"][1]]
+            if kini == lama and jelas:
+                sebagian = True
                 break
         else:
             self.status = "pesanan belum terbaca jelas"
@@ -274,6 +280,8 @@ class Mesin:
 
         tanda = self._tanda(pesanan)
         for b in pesanan:
+            if sebagian and not (b["lengkap"] or (b["nama"] and b["jumlah"])):
+                b["jumlah"] = (0, 0)                # belum terbaca: dikerjakan di putaran berikutnya
             b["jumlah"] = b["jumlah"] or (1, 1)     # hijau tapi angkanya kabur: sudah lengkap
         ada = [b["jumlah"][0] for b in pesanan]
         minta = [b["jumlah"][1] for b in pesanan]
@@ -357,6 +365,8 @@ class Mesin:
                     self.jeda = max(self.jeda * 0.97, self.cfg["jeda_ketuk"])
 
         if not self.jalan:
+            return
+        if sebagian:
             return
         if all(a >= m for a, m in zip(ada, minta)):
             self.selesai += 1

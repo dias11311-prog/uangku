@@ -37,7 +37,7 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
 - Minigame tip: Hitung Kembalian Kilat, Bungkus Rapi, dan Tebak Pesanan Langganan.
 - Adu Warung mode LATIHAN. Mode peringkat mati, nyalakan lewat `adu_peringkat`.
 - Popup "Stok belum cukup": bot belanja lewat HP, lalu menunggu kurir.
-- Kerja sampingan: nasi kotak, bikin rengginang, bagi sembako, gosok sajadah, pel Wipol, cuci piring, telusuri noda, packing pesanan, antar pesanan, angkut material, dan kebun buah.
+- Kerja sampingan: nasi kotak, bikin rengginang, bagi sembako, gosok sajadah, pel Wipol, cuci piring, telusuri noda, packing pesanan, antar pesanan, angkut material, laundry Mba Giska, dan kebun buah.
   Daftar yang urutannya berubah-ubah dibaca ulang tiap langkah. Hanya yang gratis hari itu; kalau pilihannya
   bukan soal kerja (misalnya ajakan Jumatan), kamu yang pilih. Upahnya kamu yang pilih: terima biasa atau tonton iklan untuk 2x.
 - Jalan TIDAK otomatis: kamu yang menggerakkan Pak Misran, menekan "Ikuti", keluar-masuk warung, dan tidur.
@@ -52,6 +52,8 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
 - Tombol **Buka Warung** ditekan sendiri saat sudah jam buka.
 - Mancing. Bulatan emas/kuning/pink di air diincar duluan, kalau tidak ada baru bayangan hitam.
   Yang emas belum pernah diuji dengan layar asli; layarnya disimpan sebagai `mancing-emas`.
+  Selagi membidik, bot membaca letak cincinnya, menggeser jari sampai lurus ke bulatan, lalu melepas saat jaraknya pas.
+  Kalau semua bulatan di luar jangkauan, ditunggu dulu supaya energinya tidak terbuang.
   Begitu tulisan ketuk muncul langsung ditekan. "Lanjut" di hasil mancing tidak pernah ditekan bot.
   Di tampilan baru, layar bidiknya sudah diukur; layar gigit dan tarik dihitung dari letak lama dan disimpan sebagai
   `mancing-gigit` / `mancing-tarik` supaya bisa dicek.
@@ -102,6 +104,6 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 - Tata letak bergeser: blok TATA LETAK di `baca.py`.
 - Minigame pindah letak: `tampilan.py` (gambar baru dipetakan ke letak lama, ketukan dibalik), judulnya `dev/judul_baru.py`.
 - Barang baru: tambah nama di `dev/buat_template.py`, jalankan ulang.
-- Alur melayani: `mesin.py`. Minigame: `minigame.py`, `mancing.py`, `sampingan.py`, `angkut.py`, `lawan.py` (preman dan tebak pesanan). Sapa warga: `harian.py`. Restock: `belanja.py`. Iklan: `iklan.py`. Akses HP: `hp.py`.
+- Alur melayani: `mesin.py`. Minigame: `minigame.py`, `mancing.py`, `sampingan.py`, `angkut.py`, `lawan.py` (preman dan tebak pesanan), `laundry.py`. Sapa warga: `harian.py`. Restock: `belanja.py`. Iklan: `iklan.py`. Akses HP: `hp.py`.
 - Tulisan tombol dan angka: `dev/panen.py`.
 - Tes: `python dev/tes.py <folder screenshot> nunito-700.ttf`
