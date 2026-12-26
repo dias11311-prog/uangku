@@ -9,7 +9,7 @@ import numpy as np
 from PIL import Image
 
 SKALA, X, TENGAH, TINGGI = 0.772, 506, 54, 31
-LAMA = ("sembako", "wipol", "masjid", "sunlight", "telusuri", "antar", "angkut", "kebun", "mancing")
+LAMA = ("sembako", "wipol", "masjid", "sunlight", "telusuri", "antar", "angkut", "kebun", "mancing", "bungkus")
 
 
 def tambah(d, nama, x, y, t):

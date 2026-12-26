@@ -122,7 +122,7 @@ class Kembalian:
     nama = "kembalian"
 
     def __init__(self, mesin):
-        self.m = mesin
+        self.m, self.buntu = mesin, -1e9
 
     def kenal(self, a):
         return self.m.bawaan.ada_judul(a, "kembalian")
@@ -154,10 +154,13 @@ class Kembalian:
         for g in np.split(x, np.where(np.diff(x) > 40)[0] + 1):
             n = b.angka(m[:, g[0]:g[-1] + 1]).lstrip("?")
             c = 830 + (g[0] + g[-1]) / 2.4
-            u = putih(potong(a, c - 57, 434, c + 27, 478))
-            nilai = b.angka(u)
-            if n.isdigit() and nilai.isdigit() and int(nilai) >= 100:
-                hasil[int(nilai)] = (int(n), round((c - 55) * 1.2), round(455 * 1.2))
+            if not n.isdigit():
+                continue
+            for naik in (0, 7, 14, 21):             # makin tebal tumpukannya, makin tinggi lembar teratas
+                nilai = b.angka(putih(potong(a, c - 57, 434 - naik, c + 27, 478 - naik)))
+                if nilai in ("500", "1000", "2000", "5000", "10000", "20000", "50000", "100000"):
+                    hasil[int(nilai)] = (int(n), round((c - 55) * 1.2), round(455 * 1.2))
+                    break
         return hasil
 
     def kerja(self, a):
@@ -172,7 +175,11 @@ class Kembalian:
             return
         rencana = pecahan(butuh - isi, {n: j for n, (j, _, _) in laci.items()}) if isi < butuh else None
         if rencana is None:
-            if isi:
+            if m.jam.time() - self.buntu > 1.5:     # bisa jadi cuma tertutup uang yang sedang melayang
+                self.buntu = m.jam.time()
+            if m.jam.time() - self.buntu < 0.4:
+                m.jam.sleep(0.12)
+            elif isi:
                 m.hp.ketuk(1822, 912)               # Kosongkan
                 m.jam.sleep(0.4)
             else:

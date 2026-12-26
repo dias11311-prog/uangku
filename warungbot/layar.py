@@ -28,7 +28,7 @@ class Bawaan:
     def __init__(self, pembaca, berkas=None):
         berkas = berkas or os.path.join(os.path.dirname(os.path.abspath(__file__)), "bawaan.npz")
         self.pembaca = pembaca
-        self.teks, self.kartun, self.judul_, self.panel = {}, [], {}, []
+        self.teks, self.kartun, self.judul_, self.panel, self.kecil = {}, [], {}, [], []
         with np.load(berkas) as d:
             for k in d.files:
                 jenis, _, nama = k.split("|")
@@ -37,6 +37,8 @@ class Bawaan:
                     self.teks[nama] = a
                 elif jenis == "panel":
                     self.panel.append((nama, *a.shape, a))
+                elif jenis == "kecil":      # huruf stok dan promo di Belanja Online
+                    self.kecil.append(({"%": "/", "persen": "%"}.get(nama, nama), *a.shape, a))
                 elif jenis == "sapa":
                     setattr(self, "sapa_" + nama if nama in ("baru", "bantu") else "sapa", a > 127)
                 elif jenis == "judul":

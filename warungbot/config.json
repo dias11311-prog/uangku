@@ -34,8 +34,8 @@
   "restock_batas": 5,
   "restock_minimal": 10,
   "restock_jumlah": 15,
-  "restock_diskon_kecil": 20,
-  "restock_diskon_besar": 25,
-  "restock_maks_persen_uang": 70,
+  "restock_diskon_kecil": 15,
+  "restock_diskon_besar": 20,
+  "restock_maks_persen_uang": 90,
   "restock_tunggu_kurir": 180
 }

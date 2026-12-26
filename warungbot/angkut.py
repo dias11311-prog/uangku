@@ -18,6 +18,7 @@ from sampingan import Lomba, iris
 KIRI, KANAN, TENGAH = 571, 1831, 1203
 LEBAR_CAP = 136                         # lebar label biru "SEMEN"
 Y_GANTUNG = (424, 444)
+Y_GANTUNG_BARU, LEBAR_CAP_BARU = (440, 462), 129    # tampilan baru: sak lebih rendah dan ikut miring
 TEBAKAN = (0.2, 0.0, 0.4, -0.2)         # telat awal, dalam detik, sebelum pernah terukur
 
 
@@ -25,10 +26,11 @@ def biru(r):
     return (r[..., 2] > 125) & (r[..., 0] < 70) & (r[..., 1] < 120) & (r[..., 2] - r[..., 0] > 70)
 
 
-def gantung(a):
-    """x tengah sak yang masih tergantung, atau None."""
-    k = np.flatnonzero(biru(iris(a, 480, Y_GANTUNG[0], 1920, Y_GANTUNG[1])).sum(0) >= 4)
-    if len(k) < 40 or abs(k[-1] - k[0] + 1 - LEBAR_CAP) > 10:
+def gantung(a, baru=False):
+    """x tengah sak yang masih tergantung, atau None. baru: tampilan game sejak akhir Desember."""
+    y, lebar, beda, tebal = (Y_GANTUNG_BARU, LEBAR_CAP_BARU, 12, 6) if baru else (Y_GANTUNG, LEBAR_CAP, 10, 4)
+    k = np.flatnonzero(biru(iris(a, 480, y[0], 1920, y[1])).sum(0) >= tebal)
+    if len(k) < 40 or abs(k[-1] - k[0] + 1 - lebar) > beda:
         return None
     return 480 + (k[0] + k[-1]) / 2
 
@@ -117,7 +119,7 @@ class Angkut(Lomba):
             lama = jam.time() - t
             if a is None:
                 return
-            x = gantung(a)
+            x = gantung(a, bool(m.hp.baru))
             if x is None:
                 lihat = []
                 if not self.kenal(a):
@@ -161,7 +163,7 @@ class Angkut(Lomba):
                 return
             baru = [p for p in jatuhan(a) if p[1] < batas]
             if baru:
-                x = gantung(a)
+                x = gantung(a, bool(m.hp.baru))
                 self.bekal = [(w, x)] if x is not None else []
                 break
             m.jam.sleep(0.03)

@@ -29,9 +29,9 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
 - Layani pembeli, termasuk pesanan dua kolom.
 - Pembeli minta ngutang: tombol biru **CICIL 0%** (DANA) kalau ada, kalau tidak **Kasih utang** di buku.
 - Restock begitu ada satu lingkaran stok merah: SEMUA barang diisi sampai TOTAL stoknya 15, jadi yang dibeli
-  cuma kekurangannya (stok 8 beli 7). Diskon 10% sampai total 20, diskon 15% ke atas sampai total 25.
+  cuma kekurangannya (stok 8 beli 7). Promo 15% ke atas sampai total 20.
   Selama kurir masih di jalan (paling lama `restock_tunggu_kurir` detik) tidak belanja lagi.
-  Paling banyak memakai 70% uang. Uang sedikit: tiap barang dapat 10 dulu.
+  Paling banyak memakai 90% uang. Uang sedikit: tiap barang dapat 10 dulu.
 - Minigame tip: Hitung Kembalian Kilat dan Bungkus Rapi.
 - Adu Warung mode LATIHAN. Mode peringkat mati, nyalakan lewat `adu_peringkat`.
 - Popup "Stok belum cukup": bot belanja lewat HP, lalu menunggu kurir.
@@ -73,8 +73,8 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 | `tunggu_konfirmasi` | Batas menunggu angka naik sebelum ketuk ulang (detik) |
 | `restock` | `false` untuk mematikan belanja otomatis |
 | `restock_batas` | Dianggap tipis kalau stok segini atau kurang (5) |
-| `restock_jumlah`, `restock_diskon_kecil`, `restock_diskon_besar` | Stok yang dituju (15, 20, 25) |
-| `restock_maks_persen_uang` | Batas uang sekali belanja (70) |
+| `restock_jumlah`, `restock_diskon_kecil`, `restock_diskon_besar` | Stok yang dituju (15, promo 10%: 15, promo 15% ke atas: 20) |
+| `restock_maks_persen_uang` | Batas uang sekali belanja (90) |
 | `utang`, `minigame` | `false` untuk tidak menekan popup itu |
 | `iklan_tutup` | `false` untuk tidak menutup iklan |
 | `utang_dana` | `false` supaya utang selalu dicatat di buku |

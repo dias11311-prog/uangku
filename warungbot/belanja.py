@@ -11,6 +11,7 @@ from layar import abu, cari_teks
 from minigame import kuning, potong
 
 KARTU_X = (351, 675, 1000, 1323)
+ONGKIR = 10000
 TIAP = 5                         # tombol +5
 KURANG, TAMBAH, TAMBAH5 = 36, 216, 277   # jarak tombol dari tepi kiri kartu
 
@@ -77,18 +78,61 @@ class Belanja:
             return int(s) if s.isdigit() else None
         return None
 
+    def _baca_kecil(self, r, pola):
+        """Baris tulisan kecil -> hasil re yang hurufnya paling mirip, atau None.
+
+        Terang tulisannya beda-beda, jadi beberapa ambang dicoba; yang menang bukan yang pertama cocok.
+        """
+        P, terbaik = self.m.bawaan.pembaca, (0.0, None)
+        daftar = self.m.bawaan.kecil + P.angka
+        dasar, puncak = float(np.median(r)), float(np.percentile(r, 99.5))
+        if puncak - dasar < 50:
+            return None
+        for bagian in (0.35, 0.42, 0.5, 0.58, 0.66):
+            huruf = [p for p in potongan(r > dasar + bagian * (puncak - dasar)) if p[2].sum() >= 8]
+            if not huruf:
+                continue
+            tinggi = max(k.shape[0] for _, _, k in huruf)
+            s, nilai = "", []
+            for _, _, k in huruf:
+                if k.shape[0] >= tinggi * 0.45:
+                    c, n, _ = P._paling_mirip(k, daftar, 0.45)
+                    s += c if c and n >= 0.5 else "?"
+                    nilai.append(n)
+            c = re.search(pola, s)
+            if c:
+                n = float(np.mean(nilai[c.start():c.end()]))
+                if n > terbaik[0]:
+                    terbaik = (n, c)
+        return terbaik[1]
+
     def _stok(self, r):
         """(cocokan stok/maks, jumlah yang sedang dikirim) dari tulisan "Stok 11/100 (+5 dikirim)"."""
-        for ambang in (130, 110):
-            t = self.m.bawaan.angka(r > ambang, "nunito", 0.5)
-            s = re.search(r"(\d{1,3})/(100|\d{2})(?=\D|$)", t) or re.search(r"(\d{1,2})(100)$", t)
-            if s:
-                sisa = t[s.end():]
-                if len(sisa) < 4:
-                    return s, 0
-                n = re.match(r"\?{1,3}(\d{1,2})\?", sisa)
-                return s, int(n[1]) if n else TIAP
-        return None, 0
+        s = self._baca_kecil(r, r"(\d{1,3})/(100|\d{2})(?=\D|$)")
+        if not s:
+            return None, 0
+        sisa = s.string[s.end():]
+        if len(sisa) < 4:
+            return s, 0
+        n = re.match(r"\?{1,3}(\d{1,2})\?", sisa)
+        return s, int(n[1]) if n else TIAP
+
+    def _promo(self, garis):
+        """Potongan dari baris merah "PROMO -20%": 0 (tidak ada), 10, 15, atau 20 (dua puluh ke atas)."""
+        merah = (garis[..., 0] > 130) & (garis[..., 1] < 90) & (garis[..., 0] - garis[..., 1] > 70)
+        if merah.sum() < 250:
+            return 0
+        # Letak kedua angkanya tetap, sedangkan "%"-nya sering menempel: potong langsung di tempatnya.
+        b, r = self.m.bawaan, garis[..., 0]
+        dasar, puncak = float(np.median(r)), float(np.percentile(r, 99.5))
+
+        def nilai(x0, x1, boleh):
+            daftar = [t for t in b.kecil + b.pembaca.angka if t[0] in boleh]
+            return max(b.pembaca._paling_mirip(r[:, x0:x1] > dasar + n * (puncak - dasar), daftar, 0.6)[1]
+                       for n in (0.42, 0.5, 0.58, 0.66))
+        if max(nilai(99, 112, "234567"), 0.35) > nilai(99, 112, "1"):
+            return 20
+        return 15 if nilai(112, 123, "5") > max(nilai(112, 123, "0"), 0.3) else 10
 
     def kartu(self, a):
         b, hasil = self.m.bawaan, []
@@ -102,12 +146,10 @@ class Belanja:
                 y0, y1 = q[0] / 1.2, q[-1] / 1.2
                 if y1 - y0 < 44 or y0 < 280:
                     continue
-                s, dikirim = self._stok(potong(a, x + 126, y0 - 30, x + 310, y0 - 7).max(2))
+                s, dikirim = self._stok(potong(a, x + 126, y0 - 30, x + 310, y0 - 3).max(2))
                 garis = potong(a, x + 92, y0 - 53, x + 310, y0 - 30)
-                diskon, naik = 0, 0
-                if ((garis[..., 0] > 170) & (garis[..., 1] < 90)).sum() > 150:
-                    d = re.search(r"\d{2}", b.angka(garis[:, 78:].max(2) > 130, "nunito", 0.5))
-                    diskon, naik = int(d[0]) if d else 10, 24
+                diskon = self._promo(garis)
+                naik = 24 if diskon else 0
                 # Di tampilan baru baris promonya selalu disediakan, jadi harganya 30 piksel lebih atas.
                 harga = next((h for h in (b.rupiah(potong(a, x + 92, y0 - 53 - n, x + 310, y0 - 30 - n).max(2) > 150,
                                                    "nunito") for n in (naik, 30)) if h), None)
@@ -283,7 +325,7 @@ class Belanja:
         if not saldo:
             m.tangkap(a, "saldo-tak-terbaca")
             return False
-        batas = saldo * m.cfg["restock_maks_persen_uang"] // 100
+        batas = min(saldo * m.cfg["restock_maks_persen_uang"] // 100, saldo - ONGKIR)
         jumlah = self._isi_keranjang(a, batas)
         if not jumlah:
             m.catat("restock batal: uang belum cukup atau tidak ada yang perlu dibeli", True)
@@ -297,8 +339,8 @@ class Belanja:
         a = m._frame()
         # Dicek sebelum memilih neobank: di tampilan baru ketukan itu bisa langsung membayar.
         total = b.rupiah(kuning(potong(a, 880, 300, 1120, 350))) if a is not None else None
-        # Ongkir belum masuk hitungan keranjang, jadi beri kelonggaran sampai 90% saldo.
-        if total is None or total > max(batas, saldo * 9 // 10):
+        # Ongkir belum masuk hitungan keranjang (kurir Cepat dua kali lipatnya).
+        if total is None or total > min(saldo, max(0, batas) + 3 * ONGKIR):
             if a is not None:
                 m.tangkap(a, "bayar-tak-wajar")
             m.catat(f"restock dibatalkan, total {total} tidak wajar untuk saldo {saldo}", True)
