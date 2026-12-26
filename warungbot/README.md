@@ -1,10 +1,13 @@
+> **Pindah.** Kode terbaru ada di https://github.com/dias11311-prog/warungbot. Salinan di sini berhenti di VERSI 17;
+> `pasang.sh` di sini cuma mengarahkan pemasangan lama ke repo baru.
+
 # WarungBot
 
 Melayani pembeli otomatis di Warung Life Simulator. Untuk Android root + Termux, layar 2400x1080.
 
 ## Pasang
 
-    curl -fsSL https://raw.githubusercontent.com/dias11311-prog/uangku/claude/eloquent-ptolemy-1qi6on/warungbot/pasang.sh | bash
+    curl -fsSL https://raw.githubusercontent.com/dias11311-prog/warungbot/main/pasang.sh | bash
 
 Di game: Pengaturan, pilih cara melayani **Klik** (bukan Seret).
 
