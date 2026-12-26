@@ -42,6 +42,7 @@ class Belanja:
     def __init__(self, mesin):
         self.m = mesin
         self.lagi = 0.0                 # tidak belanja sebelum waktu ini
+        self.gagal = 0                  # belanja gagal beruntun
         self.sudah = {}                 # titik rak -> kapan dipesan (menunggu kurir)
         self.tipis = []
         self.tunda_buka = 0.0           # jangan tekan "Buka Warung" sebelum waktu ini
@@ -155,7 +156,7 @@ class Belanja:
                                                    "nunito") for n in (naik, 30)) if h), None)
                 qty = b.angka(potong(a, x + 95, y0 + 12, x + 155, y1 - 12).max(2) > 110, "nunito")
                 if s and harga and qty.isdigit():
-                    hasil.append({"x": x, "y": (y0 + y1) / 2, "stok": int(s[1]) + dikirim, "maks": int(s[2]),
+                    hasil.append({"x": x, "y": (y0 + y1) / 2, "stok": int(s[1]) + dikirim, "asli": int(s[1]), "maks": int(s[2]),
                                   "harga": harga, "diskon": diskon, "qty": int(qty)})
         return sorted(hasil, key=lambda k: (round(k["y"] / 60), k["x"]))
 
@@ -169,7 +170,8 @@ class Belanja:
         self.sudah = {k: t for k, t in self.sudah.items() if k in tipis}
         self.tipis = tipis
         # Kiriman di jalan belum masuk angka stok: belanja lagi sekarang berarti beli dobel.
-        return bool(tipis) and not self.sudah
+        # Barang merah yang belum ikut kiriman itu tetap dibeli; yang sedang dikirim terbaca di daftar belanja.
+        return any(t not in self.sudah for t in tipis)
 
     def _tunggu(self, syarat, detik=5):
         """Frame pertama yang memenuhi syarat(frame), atau None."""
@@ -187,9 +189,28 @@ class Belanja:
     def _ketuk(self, x, y):
         self.m.hp.ketuk(x * 1.2, y * 1.2)
 
+    def _gulung(self, a, arah):
+        """Geser daftar barang satu layar: 1 = ke bawah, -1 = ke atas. Frame barunya, atau None kalau sudah mentok."""
+        y = (760, 400) if arah > 0 else (400, 800)
+        self.m.hp.seret(1200, y[0], 1200, y[1], 600 if arah > 0 else 250)
+        self.m.jam.sleep(1.0 if arah > 0 else 0.7)
+        b = self.m._frame()
+        if b is None or np.abs(b[330:830:9, 420:1980:9].astype(np.int16) - a[330:830:9, 420:1980:9]).mean() < 2:
+            return None
+        return b
+
+    def _ke_atas(self, a):
+        """Game mengingat posisi daftar terakhir, padahal barang yang menipis ada di paling atas."""
+        for _ in range(14):
+            b = self._gulung(a, -1)
+            if b is None:
+                break
+            a = b
+        return a
+
     def _isi_keranjang(self, a, anggaran):
         total = 0
-        for _ in range(5):                              # paling banyak 5 halaman
+        for _ in range(9):
             kartu = self.kartu(a)
             if not kartu:
                 break
@@ -214,14 +235,12 @@ class Belanja:
             total += sum(k["beli"] for k in kartu)
             anggaran = sisa
             # Daftar urut dari stok paling sedikit: berhenti begitu semua di halaman ini sudah banyak.
-            if min(k["stok"] for k in kartu) >= self.m.cfg["restock_diskon_besar"]:
+            if min(k["asli"] for k in kartu) >= self.m.cfg["restock_diskon_besar"]:
                 break
-            lama = a
-            self.m.hp.seret(1200, 760, 1200, 400, 600)
-            self.m.jam.sleep(1.0)
-            a = self.m._frame()
-            if a is None or np.abs(a[330:830:9, 420:1980:9].astype(np.int16) - lama[330:830:9, 420:1980:9]).mean() < 2:
+            b = self._gulung(a, 1) if a is not None else None
+            if b is None:
                 break                                   # sudah mentok bawah
+            a = b
         return total
 
     def _tutup(self):
@@ -253,7 +272,9 @@ class Belanja:
             berhasil = self._belanja(dialog)
         finally:
             kini = m.jam.time()
-            self.lagi = kini + (60 if berhasil else 300)
+            # Gagal bisa karena pembeli datang atau layar telat: coba lagi sebentar, makin sering gagal makin jarang.
+            self.gagal = 0 if berhasil else self.gagal + 1
+            self.lagi = kini + (30 if berhasil else min(300, 20 * 2 ** self.gagal))
             if berhasil:
                 self.sudah.update({t: kini for t in self.tipis})
             self._tutup()
@@ -326,7 +347,10 @@ class Belanja:
             m.tangkap(a, "saldo-tak-terbaca")
             return False
         batas = min(saldo * m.cfg["restock_maks_persen_uang"] // 100, saldo - ONGKIR)
-        jumlah = self._isi_keranjang(a, batas)
+        jumlah = self._isi_keranjang(self._ke_atas(a), batas)
+        a = m._frame()
+        if a is not None:
+            self._ke_atas(a)                            # belanja berikutnya mulai dari atas lagi
         if not jumlah:
             m.catat("restock batal: uang belum cukup atau tidak ada yang perlu dibeli", True)
             return False

@@ -39,5 +39,5 @@
   "restock_diskon_kecil": 15,
   "restock_diskon_besar": 20,
   "restock_maks_persen_uang": 90,
-  "restock_tunggu_kurir": 180
+  "restock_tunggu_kurir": 90
 }

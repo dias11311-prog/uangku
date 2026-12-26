@@ -30,7 +30,9 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
 - Pembeli minta ngutang: tombol biru **CICIL 0%** (DANA) kalau ada, kalau tidak **Kasih utang** di buku.
 - Restock begitu ada satu lingkaran stok merah: SEMUA barang diisi sampai TOTAL stoknya 15, jadi yang dibeli
   cuma kekurangannya (stok 8 beli 7). Promo 15% ke atas sampai total 20.
-  Selama kurir masih di jalan (paling lama `restock_tunggu_kurir` detik) tidak belanja lagi.
+  Daftar belanja selalu digulung ke paling atas, sebelum mengisi keranjang dan sebelum checkout.
+  Barang yang sedang diantar kurir tidak dibeli lagi (paling lama `restock_tunggu_kurir` detik); barang merah lain tetap dibeli.
+  Tidak ada batas berapa kali restock sehari. Kalau gagal, dicoba lagi 40 detik kemudian, lalu makin jarang.
   Paling banyak memakai 90% uang. Uang sedikit: tiap barang dapat 10 dulu.
 - Pembeli datang soal utang: selalu **Tagih penuh**.
 - Preman minta uang keamanan: selalu **Saya akan lawan!**, lalu bot yang menangkis dan memukul. Menang memakan banyak energi.
