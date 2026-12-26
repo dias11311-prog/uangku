@@ -32,7 +32,9 @@ Volume Atas 2x cepat = jeda / lanjut (ganti lewat `tombol_jeda`: `atas` / `bawah
   cuma kekurangannya (stok 8 beli 7). Promo 15% ke atas sampai total 20.
   Selama kurir masih di jalan (paling lama `restock_tunggu_kurir` detik) tidak belanja lagi.
   Paling banyak memakai 90% uang. Uang sedikit: tiap barang dapat 10 dulu.
-- Minigame tip: Hitung Kembalian Kilat dan Bungkus Rapi.
+- Pembeli datang soal utang: selalu **Tagih penuh**.
+- Preman minta uang keamanan: selalu **Saya akan lawan!**, lalu bot yang menangkis dan memukul. Menang memakan banyak energi.
+- Minigame tip: Hitung Kembalian Kilat, Bungkus Rapi, dan Tebak Pesanan Langganan.
 - Adu Warung mode LATIHAN. Mode peringkat mati, nyalakan lewat `adu_peringkat`.
 - Popup "Stok belum cukup": bot belanja lewat HP, lalu menunggu kurir.
 - Kerja sampingan: nasi kotak, bikin rengginang, bagi sembako, gosok sajadah, pel Wipol, cuci piring, telusuri noda, packing pesanan, antar pesanan, angkut material, dan kebun buah.
@@ -76,6 +78,8 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 | `restock_jumlah`, `restock_diskon_kecil`, `restock_diskon_besar` | Stok yang dituju (15, promo 10%: 15, promo 15% ke atas: 20) |
 | `restock_maks_persen_uang` | Batas uang sekali belanja (90) |
 | `utang`, `minigame` | `false` untuk tidak menekan popup itu |
+| `tagih_penuh` | `false` supaya kamu sendiri yang memilih tagih atau ikhlaskan |
+| `lawan_preman` | `false` supaya bot tidak melawan preman |
 | `iklan_tutup` | `false` untuk tidak menutup iklan |
 | `utang_dana` | `false` supaya utang selalu dicatat di buku |
 | `adu_peringkat` | `true` supaya bot juga main di mode peringkat |
@@ -98,6 +102,6 @@ Buat `~/.warungbot/config.json` berisi yang mau diubah saja, contoh `{"jeda_ketu
 - Tata letak bergeser: blok TATA LETAK di `baca.py`.
 - Minigame pindah letak: `tampilan.py` (gambar baru dipetakan ke letak lama, ketukan dibalik), judulnya `dev/judul_baru.py`.
 - Barang baru: tambah nama di `dev/buat_template.py`, jalankan ulang.
-- Alur melayani: `mesin.py`. Minigame: `minigame.py`, `mancing.py`, `sampingan.py`, `angkut.py`. Sapa warga: `harian.py`. Restock: `belanja.py`. Iklan: `iklan.py`. Akses HP: `hp.py`.
+- Alur melayani: `mesin.py`. Minigame: `minigame.py`, `mancing.py`, `sampingan.py`, `angkut.py`, `lawan.py` (preman dan tebak pesanan). Sapa warga: `harian.py`. Restock: `belanja.py`. Iklan: `iklan.py`. Akses HP: `hp.py`.
 - Tulisan tombol dan angka: `dev/panen.py`.
 - Tes: `python dev/tes.py <folder screenshot> nunito-700.ttf`

@@ -247,7 +247,7 @@ def main():
         sys.exit("WarungBot sepertinya sudah jalan di sesi Termux lain.")
     threading.Thread(target=panel.serve_forever, daemon=True).start()
     volume = hp.dengar_volume(mesin.ganti_jalan)
-    mesin.catat("VERSI 11: restock total 15 (promo 15% ke atas 20), angkut dan kembalian ikut tampilan baru")
+    mesin.catat("VERSI 12: lawan preman, tebak pesanan, tagih utang penuh, antar pesanan diperbaiki, kembalian lebih cepat")
     mesin.catat(f"WarungBot jalan. Panel: http://127.0.0.1:{cfg['port']}", True)
     if volume:
         mesin.catat(f"Volume {cfg['tombol_jeda'].title()} 2x cepat = jeda / lanjut")

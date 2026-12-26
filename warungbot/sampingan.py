@@ -126,19 +126,20 @@ class Antar(Pilih):
     judul = ("antar",)
     KANAN = 1812                            # sesudah ini foto orangnya
 
-    @staticmethod
-    def soal(a):
+    def soal(self, a):
+        naik = 80 if self.m.hp.baru else 0      # di tampilan baru kresek dan labelnya lebih tinggi
         # Label kuning harus sudah berhenti di tempatnya.
-        r = iris(a, 560, 432, 1100, 446)
+        r = iris(a, 560, 432 - naik, 1100, 446 - naik)
         x = np.where(((r[..., 0] > 225) & (r[..., 1] > 180) & (r[..., 2] < 150)).mean(0) > 0.5)[0]
         if not len(x) or abs(x[0] + 560 - 639) > 10 or abs(x[-1] + 560 - 1010) > 10:
             return None
-        r = iris(a, 650, 478, 1000, 524)        # di bawah tulisan "UNTUK:"
+        r = iris(a, 650, 478 - naik, 1000, 524 - naik)        # di bawah tulisan "UNTUK:"
         return kotak((r[..., 0] < 195) & (r[..., 2] < 90))
 
     def berganti(self, a):
         s = self.skor(a)
-        return s is not None and self.nilai is not None and s != self.nilai
+        # Cuma kalau naik: selagi beranimasi angkanya bisa salah terbaca, dan salah klik mengurangi nilai.
+        return s is not None and self.nilai is not None and 0 < s[0] - self.nilai[0] <= 2
 
 
 class Gosok(Lomba):

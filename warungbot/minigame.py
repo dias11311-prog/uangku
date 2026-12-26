@@ -21,7 +21,7 @@ class Popup:
 
     def __init__(self, mesin):
         self.m = mesin
-        self.pilih = {"Kasih utang": "utang", "Main!": "minigame", "Lanjut": None, "Buka Warung": "buka_warung", "Mantap!": None}
+        self.pilih = {"Kasih utang": "utang", "Main!": "minigame", "Saya akan lawan!": "lawan_preman", "Tagih penuh": "tagih_penuh", "Lanjut": None, "Buka Warung": "buka_warung", "Mantap!": None}
         self.dana_coba, self.dana_kapan = 0, -1e9
 
     @staticmethod
@@ -123,6 +123,7 @@ class Kembalian:
 
     def __init__(self, mesin):
         self.m, self.buntu = mesin, -1e9
+        self.slot, self.terlihat = {}, -1e9     # nilai uang tiap kotak laci selama satu permainan
 
     def kenal(self, a):
         return self.m.bawaan.ada_judul(a, "kembalian")
@@ -156,22 +157,29 @@ class Kembalian:
             c = 830 + (g[0] + g[-1]) / 2.4
             if not n.isdigit():
                 continue
+            kotak_ke = self.slot.setdefault(round((c - 933) / 193), {})
             for naik in (0, 7, 14, 21):             # makin tebal tumpukannya, makin tinggi lembar teratas
                 nilai = b.angka(putih(potong(a, c - 57, 434 - naik, c + 27, 478 - naik)))
                 if nilai in ("500", "1000", "2000", "5000", "10000", "20000", "50000", "100000"):
-                    hasil[int(nilai)] = (int(n), round((c - 55) * 1.2), round(455 * 1.2))
+                    kotak_ke[int(nilai)] = kotak_ke.get(int(nilai), 0) + 1
                     break
+            # Uang yang sedang melayang bisa menutupi angkanya; isi tiap kotak tidak pernah berubah.
+            if kotak_ke:
+                hasil[max(kotak_ke, key=kotak_ke.get)] = (int(n), round((c - 55) * 1.2), round(455 * 1.2))
         return hasil
 
     def kerja(self, a):
         m = self.m
         m.status = "minigame kembalian"
+        if m.jam.time() - self.terlihat > 8:
+            self.slot = {}
+        self.terlihat = m.jam.time()
         butuh, isi, laci = self.struk(a), self.isi(a), self.laci(a)
         if butuh is None or isi is None or not laci:
-            m.jam.sleep(0.15)
+            m.jam.sleep(0.04)
             return
         if isi == butuh:
-            m.jam.sleep(0.15)                       # game lanjut sendiri ke struk berikutnya
+            m.jam.sleep(0.04)                       # game lanjut sendiri ke struk berikutnya
             return
         rencana = pecahan(butuh - isi, {n: j for n, (j, _, _) in laci.items()}) if isi < butuh else None
         if rencana is None:
@@ -186,14 +194,19 @@ class Kembalian:
                 m.tangkap(a, "kembalian-buntu")
                 m.jam.sleep(0.5)
             return
-        n = rencana[0]
-        m.hp.ketuk(*laci[n][1:])
-        batas = m.jam.time() + 0.9
+        # Semua lembarnya sekaligus. Struk berikutnya langsung muncul begitu jumlahnya pas.
+        kertas = lambda b: potong(b, 440, 300, 735, 782)[::6, ::6]
+        lama = kertas(a)
+        m.hp.ketuk_banyak([laci[n][1:] for n in rencana], 0.06)
+        batas = m.jam.time() + 0.6
         while m.jam.time() < batas:
-            m.jam.sleep(0.04)
             b = m._frame()
-            if b is None or not self.kenal(b) or self.isi(b) not in (isi, None):
+            if b is None or not self.kenal(b) or np.abs(kertas(b) - lama).mean() > 6:
                 return
+            kini = self.isi(b)
+            if kini is not None and kini != isi:
+                isi, batas = kini, m.jam.time() + 0.6   # masih ada lembar yang menyusul
+            m.jam.sleep(0.02)
 
 
 class Bungkus:

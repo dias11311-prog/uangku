@@ -10,7 +10,7 @@ command -v curl >/dev/null || pkg install -y curl
 
 SEMENTARA="$(mktemp -d)"
 trap 'rm -rf "$SEMENTARA"' EXIT
-for f in warungbot.py mesin.py baca.py hp.py layar.py minigame.py mancing.py iklan.py belanja.py sampingan.py angkut.py tampilan.py harian.py noda.py config.json template.npz bawaan.npz panel.html pasang.sh; do
+for f in warungbot.py mesin.py baca.py hp.py layar.py minigame.py mancing.py iklan.py belanja.py sampingan.py angkut.py tampilan.py harian.py noda.py lawan.py config.json template.npz bawaan.npz panel.html pasang.sh; do
   curl -fsSL "$ASAL/$f" -o "$SEMENTARA/$f"
 done
 mkdir -p "$TUJUAN"

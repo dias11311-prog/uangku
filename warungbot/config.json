@@ -13,6 +13,8 @@
 
   "utang": true,
   "utang_dana": true,
+  "tagih_penuh": true,
+  "lawan_preman": true,
   "minigame": true,
   "adu_peringkat": false,
   "adu_jeda": 0.35,

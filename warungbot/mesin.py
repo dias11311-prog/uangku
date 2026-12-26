@@ -16,6 +16,7 @@ from iklan import Iklan
 from layar import Bawaan
 from mancing import Mancing
 from minigame import Adu, Bungkus, Kembalian, Popup
+from lawan import Preman, Tebak
 from sampingan import (Antar, Cuci, Energi, Gosok, Jalan, Kebun, Noda, Obrolan, Packing, Pel, Pilih, Rengginang,
                        Selipan)
 from tampilan import BELUM_DIUKUR, Jari, Tampilan
@@ -75,7 +76,7 @@ class Mesin:
         self.harian = Harian(self)
         self.modul = [Popup(self), Kembalian(self), Bungkus(self), Adu(self), Mancing(self),
                       Pilih(self), Pel(self), Gosok(self), Kebun(self), Cuci(self), Noda(self), Packing(self), Antar(self), Angkut(self), Rengginang(self),
-                      StokKurang(self), BelumDiukur(self), Selipan(self), Obrolan(self), Jalan(self)]
+                      StokKurang(self), BelumDiukur(self), Preman(self), Tebak(self), Selipan(self), Obrolan(self), Jalan(self)]
         self.energi = Energi(self)
         self.iklan = Iklan(self)
         self._modul_akhir = None
