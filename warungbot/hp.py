@@ -97,12 +97,74 @@ def dalam(x, y):
     return min(max(int(x), 110), 2290), min(max(int(y), 50), 1000)
 
 
+def cari_sentuh(daftar):
+    """Layar sentuh dari keluaran `getevent -lp`: {"alat", "x", "y", "slot", "punya"}, atau None."""
+    calon = []
+    for b in re.split(r"(?=add device)", daftar):
+        alat = re.search(r"(/dev/input/event\d+)", b)
+        maks = {n: int(v) for n, v in re.findall(r"(ABS_MT_\w+)\s*:.*?max (\d+)", b)}
+        if alat and "BTN_TOUCH" in b and {"ABS_MT_POSITION_X", "ABS_MT_POSITION_Y", "ABS_MT_TRACKING_ID",
+                                          "ABS_MT_SLOT"} <= set(maks) and maks["ABS_MT_POSITION_X"] > 100:
+            calon.append(("INPUT_PROP_DIRECT" in b, {
+                "alat": alat[1], "x": maks["ABS_MT_POSITION_X"], "y": maks["ABS_MT_POSITION_Y"],
+                "slot": min(9, maks["ABS_MT_SLOT"]), "punya": maks, "jari": "BTN_TOOL_FINGER" in b}))
+    return max(calon, key=lambda c: c[0])[1] if calon else None
+
+
+class Sentuh:
+    """Mengetuk TENGAH layar langsung lewat layar sentuhnya.
+
+    `input` harus menyalakan program Java dulu, jadi telatnya berubah-ubah puluhan milidetik. Yang ini
+    cuma menulis beberapa byte. Hanya tengah layar, karena titik itu sama ke mana pun HP-nya diputar.
+    """
+
+    def __init__(self):
+        self.p = self.info = None
+        self.nomor = 4200
+        self.format = "<qqHHi" if sys.maxsize > 2 ** 32 else "<iiHHi"
+
+    def siap(self):
+        if self.p and self.p.poll() is None:
+            return True
+        try:
+            self.info = self.info or cari_sentuh(su("getevent -lp").decode(errors="replace"))
+            if not self.info:
+                return False
+            self.p = subprocess.Popen(["su", "-c", f"cat > {self.info['alat']}"], stdin=subprocess.PIPE,
+                                      stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=LINGKUNGAN, bufsize=0)
+            time.sleep(0.4)
+            return self.p.poll() is None
+        except (HPError, OSError):
+            return False
+
+    def _kirim(self, kejadian):
+        self.p.stdin.write(b"".join(struct.pack(self.format, 0, 0, *k) for k in kejadian + [(0, 0, 0)]))
+
+    def ketuk(self, ms):
+        i = self.info
+        self.nomor = 4200 + (self.nomor - 4199) % 1000
+        turun = [(3, 0x2f, i["slot"]), (3, 0x39, self.nomor), (3, 0x35, i["x"] // 2), (3, 0x36, i["y"] // 2)]
+        for nama, kode in (("ABS_MT_TOUCH_MAJOR", 0x30), ("ABS_MT_PRESSURE", 0x3a)):
+            if nama in i["punya"]:
+                turun.append((3, kode, max(1, min(60, i["punya"][nama] // 4))))
+        jari = [0x14a] + [0x145] * i["jari"]
+        try:
+            self._kirim(turun + [(1, k, 1) for k in jari])
+            time.sleep(ms / 1000)
+            self._kirim([(3, 0x2f, i["slot"]), (3, 0x39, -1)] + [(1, k, 0) for k in jari])
+            return True
+        except OSError:
+            self.p = None
+            return False
+
+
 class HP:
     def __init__(self, cfg):
         self.cfg = cfg
         self._fokus = self._depan = None
         self._mata, self._jari = Cangkang(), Cangkang()
         self._ukuran = None
+        self._sentuh = Sentuh()
         self._bisa_tahan = None             # Android lama tidak punya `input motionevent`
 
     def _jepret(self):
@@ -135,6 +197,13 @@ class HP:
 
     def ketuk(self, x, y):
         self.ketuk_banyak([(x, y)], 0)
+
+    def siap_kilat(self):
+        """True kalau tengah layar bisa diketuk tanpa lewat program `input`."""
+        return self._sentuh.siap()
+
+    def ketuk_kilat(self):
+        return self._sentuh.ketuk(int(self.cfg["tahan_ms"]))
 
     def ketuk_banyak(self, titik, jeda):
         # Ditahan sebentar: `input tap` selesai dalam 1 frame dan sering tidak ditangkap game.

@@ -72,7 +72,7 @@ def cocokkan(lihat, v0):
     p = KANAN - KIRI
     d = x[-1] - KIRI
     # Titik terakhir bisa sedang ke kanan atau ke kiri, dan pembacaannya boleh meleset sedikit.
-    u = np.concatenate([d + np.arange(-24, 25, 4), 2 * p - d + np.arange(-24, 25, 4)])[None, :, None]
+    u = np.concatenate([d + np.arange(-60, 61, 4), 2 * p - d + np.arange(-60, 61, 4)])[None, :, None]
     galat = np.sqrt(np.mean((lipat(u + v * t[None, None, :]) - x) ** 2, 2))
     nilai = galat + 8 * np.abs(v[..., 0] / v0 - 1) / 0.1
     i, j = np.unravel_index(nilai.argmin(), nilai.shape)
@@ -87,27 +87,57 @@ class Angkut(Lomba):
         self.berkas = os.path.join(mesin.folder, "angkut.json")
         self.laju, self.kapan = 950.0, -1e9
         self.bekal = []                     # sak berikutnya yang sudah terlihat selagi mengukur
-        self.telat, self.terukur = TEBAKAN[0], False
-        try:
-            with open(self.berkas) as f:
-                self.telat, self.terukur = min(0.8, max(-0.5, float(json.load(f)["telat"]))), True
-        except (OSError, ValueError, KeyError, TypeError):
-            pass
+        self.kilat, self.mandek = None, 0   # ketukan langsung ke layar sentuh; None = belum dicoba
+        self._telat_awal()
 
     @staticmethod
     def sasaran(tumpuk):
-        """Sedekat mungkin ke tengah gerobak, tapi tetap menapak di sak paling atas."""
+        """Selalu tengah gerobak, supaya lurus; kecuali sak paling atas terlanjur jauh dan tidak akan tertapak."""
         if not tumpuk:
             return TENGAH
-        condong = np.mean([x for x, _ in tumpuk]) - TENGAH
         atas = tumpuk[0][0]
-        return min(atas + 45, max(atas - 45, TENGAH - 0.4 * condong))
+        return min(atas + 60, max(atas - 60, TENGAH))
+
+    def _telat_awal(self):
+        """Muat telat yang dihafal untuk cara mengetuk yang sekarang dipakai."""
+        self.kunci = "kilat" if self.kilat else "biasa"
+        self.catatan = []
+        try:
+            with open(self.berkas) as f:
+                v = json.load(f)[self.kunci]
+            self.catatan = [min(0.8, max(-0.5, float(t))) for t in (v if isinstance(v, list) else [v])][-7:]
+        except (OSError, ValueError, KeyError, TypeError):
+            pass
+        self.terukur = bool(self.catatan)
+        self.telat = float(np.median(self.catatan)) if self.catatan else 0.0 if self.kilat else TEBAKAN[0]
+
+    def _simpan(self):
+        try:
+            with open(self.berkas) as f:
+                d = json.load(f)
+        except (OSError, ValueError):
+            d = {}
+        d = d if isinstance(d, dict) else {}
+        d[self.kunci] = [round(t, 4) for t in self.catatan]
+        try:
+            with open(self.berkas, "w") as f:
+                json.dump(d, f)
+        except OSError:
+            pass
+
+    def _ketuk(self):
+        if self.kilat and self.m.hp.ketuk_kilat():
+            return
+        self.m.hp.ketuk(1200, 640)
 
     def kerja(self, a):
         m, jam = self.m, self.m.jam
         m.status = "kerja sampingan: angkut material"
         if self.cukup(a):
             return
+        if self.kilat is None:
+            self.kilat = bool(m.hp.siap_kilat())
+            self._telat_awal()
         mulai = jam.time()
         if mulai - self.kapan > 15:
             self.laju = 950.0               # permainan baru mulai pelan lagi
@@ -117,6 +147,7 @@ class Angkut(Lomba):
             t = jam.time()
             a = m._frame()
             lama = jam.time() - t
+            t += 0.4 * lama                 # gambarnya diambil di tengah-tengah proses itu
             if a is None:
                 return
             x = gantung(a, bool(m.hp.baru))
@@ -135,7 +166,9 @@ class Angkut(Lomba):
                 continue
             if not ada_gerobak(a):
                 continue
-            tumpuk = [p for p in jatuhan(a) if p[1] > 540]
+            tumpuk = [p for p in jatuhan(a) if p[1] > 535]
+            if any(abs(x - TENGAH) > 190 for x, _ in tumpuk):
+                continue                    # gerobak penuh sedang dibawa pergi
             tuju, p = self.sasaran(tumpuk), KANAN - KIRI
             # Jarak sampai lewat di atas sasaran, dihitung sejak gambar terakhir; dua arah.
             kini = jam.time()
@@ -147,7 +180,7 @@ class Angkut(Lomba):
                 continue                    # masih sempat melihat sekali lagi, supaya lebih tepat
             jam.sleep(tekan - kini)
             tekan = jam.time()
-            m.hp.ketuk(1200, 640)
+            self._ketuk()
             self.laju, self.kapan = laju + 35, tekan      # tiap sak yang masuk menambah laju
             self._ukur(lihat[-1][0], u, laju, tekan, tumpuk)
             return
@@ -156,19 +189,29 @@ class Angkut(Lomba):
         """Lihat sak jatuh di mana, lalu betulkan perkiraan telatnya."""
         m = self.m
         batas = tumpuk[0][1] - 30 if tumpuk else 900
+        ayun = []
         for _ in range(3):
             w = m.jam.time()
             a = m._frame()
             if a is None:
                 return
+            w += 0.4 * (m.jam.time() - w)
             baru = [p for p in jatuhan(a) if p[1] < batas]
             if baru:
                 x = gantung(a, bool(m.hp.baru))
                 self.bekal = [(w, x)] if x is not None else []
                 break
+            ayun.append(gantung(a, bool(m.hp.baru)))
             m.jam.sleep(0.03)
         else:
-            if not self.terukur:            # meleset jauh dan tidak terlihat: coba tebakan lain
+            if self.kilat and None not in ayun and len(set(ayun)) > 1:
+                self.mandek += 1            # saknya tetap berayun: ketukannya tidak sampai
+                if self.mandek >= 2:
+                    m.catat("ketukan langsung tidak sampai ke game, kembali ke cara biasa", True)
+                    self.kilat = False
+                    self._telat_awal()
+                return
+            if not self.terukur and not self.kilat:            # meleset jauh dan tidak terlihat: coba tebakan lain
                 self.telat = TEBAKAN[(TEBAKAN.index(self.telat) + 1) % len(TEBAKAN)]
             return
         # Kapan ayunan melewati x itu? Pilih yang paling dekat dengan perkiraan sekarang.
@@ -177,10 +220,9 @@ class Angkut(Lomba):
         telat = min(calon, key=lambda c: abs(c - self.telat))
         if not -0.5 <= telat <= 0.8:
             return
-        self.telat += (telat - self.telat) * (0.35 if self.terukur else 1.0)
-        self.terukur = True
-        try:
-            with open(self.berkas, "w") as f:
-                json.dump({"telat": round(self.telat, 3)}, f)
-        except OSError:
-            pass
+        self.mandek = 0
+        m.catat(f"semen jatuh {baru[0][0] - TENGAH:+.0f} piksel dari tengah")
+        # Nilai tengah beberapa sak terakhir: satu ketukan yang telat sendiri tidak ikut menggeser yang lain.
+        self.catatan = (self.catatan + [telat])[-7:]
+        self.telat, self.terukur = float(np.median(self.catatan)), True
+        self._simpan()

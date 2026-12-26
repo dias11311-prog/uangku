@@ -10,11 +10,9 @@ from layar import abu, cari_teks
 
 SKALA, GESER_X, GESER_Y = 1.4035, -486, -289
 # Petunjuk yang dulu dua baris mendorong isi panel lama 22 piksel lebih ke bawah.
-DUA_BARIS = {"sunlight": 22, "telusuri": 22, "angkut": 22, "kembalian": 22, "bungkus": 22, "mancing": 35}    # mancing: dari layar bidiknya
-# Panel lama minigame ini ukurannya lain, jadi letak barunya belum diketahui.
-BELUM_DIUKUR = ("kebun",)
+DUA_BARIS = {"sunlight": 22, "telusuri": 22, "angkut": 22, "kembalian": 22, "bungkus": 22, "mancing": 35, "kebun": 22}    # mancing: dari layar bidiknya
 DIKENAL = ("nasi kotak", "sembako", "wipol", "masjid", "sunlight", "telusuri", "packing", "antar", "angkut",
-           "rengginang", "mancing", "kembalian", "bungkus") + BELUM_DIUKUR
+           "rengginang", "mancing", "kembalian", "bungkus", "kebun")
 
 
 def ke_baru(x, y, turun=0):
@@ -74,6 +72,8 @@ class Tampilan:
         b[y:y + t.shape[0], x:x + t.shape[1]] = t[..., None]
         if nama == "mancing":
             b[290:299, 552:908] = a[87:96, 512:868]         # batang energi, lebarnya tidak berubah
+        elif nama == "kebun":
+            b[160:232, 1341:1441] = a[40:112, 1420:1520]    # angka "2/8 · Sisa Tas"
         else:
             b[160:232, 1632:1840] = a[40:112, 1689:1897]    # angka "7/14": ukurannya tidak berubah
         return b

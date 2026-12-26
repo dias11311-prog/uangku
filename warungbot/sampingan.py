@@ -57,16 +57,18 @@ class Pilih(Lomba):
         self.akhir, self.kapan = None, 0.0
         self.ragu = None                    # (tanda soal, sejak) selagi jawabannya belum yakin
 
-    @staticmethod
-    def soal(a):
+    def soal(self, a):
         """Masker tulisan di kartu kiri, None kalau kartunya belum berhenti."""
+        # Kartu sembako di tampilan baru lebih tinggi.
+        y0, y1 = (528, 594) if self.m.hp.baru == "sembako" else (600, 700)
         # Kartu sedang meluncur masuk: tepi kanannya belum di tempatnya.
-        r = iris(a, 640, 600, 1090, 700)
+        r = iris(a, 640, y0, 1090, y1)
         krem = (r.min(2) > 200).mean(0) > 0.5
         x = np.where(krem)[0]
         if not len(x) or min(abs(x[-1] + 640 - t) for t in (1019, 1079)) > 8:
             return None
         coklat = (r[..., 0] > 95) & (r[..., 0] < 190) & (r[..., 0] - r[..., 2] > 55) & (r[..., 1] < 130)
+        coklat[:, max(0, x[-1] - 8):] = False     # di luar kartu: rumput dan pagar
         # Sembako punya foto di kiri nama.
         return kotak(coklat[:, 155:] if x[-1] + 640 > 1050 else coklat)
 
@@ -470,11 +472,13 @@ class Rengginang(Lomba):
 class Kebun(Lomba):
     judul = ("kebun",)
     POHON = ((615, 430, 210, 960), (1006, 470, 180, 960), (1394, 470, 180, 960), (1812, 470, 170, 960))
+    DAUN = {1: (1006, 595, 162, 142), 2: (1396, 602, 180, 140), 3: (1786, 594, 158, 157)}   # tengah dan jari-jari
     KERANJANG = (1200, 925)
 
     def __init__(self, mesin):
         super().__init__(mesin)
         self.gagal, self.coba, self.kosong = set(), None, 0.0
+        self.sia = 0                        # petikan beruntun yang tidak masuk keranjang
 
     @staticmethod
     def matang(a):
@@ -503,6 +507,9 @@ class Kebun(Lomba):
             w = r[by:by + b.shape[0], bx:bx + b.shape[1]][b]
             nilai = b.sum() * (w.max(1) - w.min(1)).mean() * w.max(1).mean()
             hasil.append((nilai, int(x - l + 2 * (bx + xs.mean())), int(y0 + 2 * (by + ys.mean()))))
+        if pohon in Kebun.DAUN:                 # batang, pagar, dan buah pohon sebelah bukan buah pohon ini
+            cx, cy, rx, ry = Kebun.DAUN[pohon]
+            hasil = [h for h in hasil if ((h[1] - cx) / rx) ** 2 + ((h[2] - cy) / ry) ** 2 <= 1]
         return [(px, py) for _, px, py in sorted(hasil, reverse=True)]
 
     def dipetik(self, a):
@@ -516,7 +523,17 @@ class Kebun(Lomba):
         kini, n = m.jam.time(), self.dipetik(a)
         if self.coba and self.coba[1] == n:
             self.gagal.add(self.coba[0])        # tidak masuk keranjang: coba buah lain dulu
+            self.sia += 1
+        elif self.coba:
+            self.sia = 0
         self.coba = None
+        if self.sia >= 4:                       # "Tas penuh": buah sisanya tidak akan pernah masuk
+            self.sia = 0
+            self.gagal.clear()
+            m.catat("kebun: buahnya tidak masuk lagi, tasnya mungkin penuh", True)
+            m.hp.ketuk(1830, 393)               # Selesai
+            m.jam.sleep(1.5)
+            return
         jauh = lambda p: all(abs(p[0] - q[0]) + abs(p[1] - q[1]) > 40 for q in self.gagal)
         for i in self.matang(a):
             for p in self.buah(a, i):

@@ -17,38 +17,11 @@ from layar import Bawaan
 from mancing import Mancing
 from minigame import Adu, Bungkus, Kembalian, Popup
 from laundry import Laundry
+from padi import Padi
 from lawan import Preman, Tebak
 from sampingan import (Antar, Cuci, Energi, Gosok, Jalan, Kebun, Noda, Obrolan, Packing, Pel, Pilih, Rengginang,
                        Selipan)
-from tampilan import BELUM_DIUKUR, Jari, Tampilan
-
-class BelumDiukur:
-    """Kebun di tampilan baru: letaknya belum pernah terekam, jadi bot tidak asal menekan.
-
-    Layarnya disimpan supaya bisa dipelajari.
-    """
-    nama = "belum diukur"
-
-    def __init__(self, mesin):
-        self.m, self.kabar, self.foto = mesin, -1e9, -1e9
-
-    def kenal(self, a):
-        n = self.m.tampilan.nama(a)
-        self.apa = n if n in BELUM_DIUKUR else None
-        return self.apa is not None
-
-    def kerja(self, a):
-        m = self.m
-        kini = m.jam.time()
-        if kini - self.kabar > 600:
-            m.catat(f"{self.apa}: tampilannya berubah dan belum dipelajari bot, kamu main dulu. Layarnya disimpan.", True)
-            self.kabar = kini
-        m.status = f"{self.apa}: kamu yang main, bot menyimpan layarnya"
-        if kini - self.foto > 1.5:
-            self.foto = kini
-            m.tangkap(a, self.apa + "-baru")
-        m.jam.sleep(0.3)
-
+from tampilan import Jari, Tampilan
 
 UKURAN_TOMBOL = 36     # setengah sisi potongan gambar tombol yang diajarkan
 MAKS_TANGKAPAN = 40
@@ -77,7 +50,7 @@ class Mesin:
         self.harian = Harian(self)
         self.modul = [Popup(self), Kembalian(self), Bungkus(self), Adu(self), Mancing(self),
                       Pilih(self), Pel(self), Gosok(self), Kebun(self), Cuci(self), Noda(self), Packing(self), Antar(self), Angkut(self), Rengginang(self),
-                      StokKurang(self), BelumDiukur(self), Preman(self), Tebak(self), Laundry(self), Selipan(self), Obrolan(self), Jalan(self)]
+                      StokKurang(self), Padi(self), Preman(self), Tebak(self), Laundry(self), Selipan(self), Obrolan(self), Jalan(self)]
         self.energi = Energi(self)
         self.iklan = Iklan(self)
         self._modul_akhir = None
@@ -193,7 +166,7 @@ class Mesin:
             raise HPError(f"resolusi {a.shape[1]}x{a.shape[0]}, bot ini dibuat untuk {LEBAR}x{TINGGI}")
         nama = self.tampilan.nama(a)
         self.hp.baru = self._asli = None
-        if nama and nama not in BELUM_DIUKUR:
+        if nama:
             asli, a = a, self.tampilan.ke_lama(a, nama, petak)
             self.hp.baru, self._asli = nama, (a, asli)
         return a
