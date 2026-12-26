@@ -5,22 +5,27 @@
 :root{--text:#0f1b36;--muted:#56637e;--blue:#2457d6;--line:rgba(36,87,214,.14)}
 *{box-sizing:border-box;margin:0;-webkit-tap-highlight-color:transparent}
 body{font:16px/1.45 Inter,system-ui,Roboto,sans-serif;color:var(--text);background:#e3edff;padding:calc(16px + env(safe-area-inset-top,0px)) 16px 48px}
-main{max-width:1000px;margin:auto}
+main{max-width:720px;margin:auto}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer}
 :focus-visible{outline:3px solid #3d7bff;outline-offset:2px}
-h1{font-size:22px;letter-spacing:-.02em}
+h1{font-size:20px;letter-spacing:-.02em}
 h2{font-size:16px;margin-bottom:4px}
 section,details{background:rgba(255,255,255,.88);border-radius:24px;padding:16px;margin-top:14px;break-inside:avoid}
-#utama{background:var(--blue);color:#fff;display:flex;align-items:center;gap:16px;padding:20px}
+#utama{background:var(--blue);color:#fff;display:flex;align-items:center;gap:16px;margin-top:0}
 #utama.jeda{background:#44506a}#utama.putus{background:#a32a2a}
+[hidden]{display:none!important}
 #utama>div{flex:1;min-width:0}
 #utama p{font-size:15px;overflow-wrap:anywhere}
 #ganti{flex:none;min-height:56px;min-width:104px;padding:0 20px;border:0;border-radius:28px;background:#fff;color:var(--text);font-weight:700}
 .putus #ganti{display:none}
-#kisi{columns:2;column-gap:14px;margin-top:14px}#kisi section{margin:0 0 14px}#kisi+details{margin-top:0}
-@media(max-width:699px){#kisi{columns:1}}
-label.b{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 0;border-top:1px solid var(--line);cursor:pointer}
+#tab{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:12px;padding:4px;border-radius:18px;background:#cddcf8}
+#tab button{min-height:44px;padding:0 2px;border:0;border-radius:14px;background:none;font-size:14px;font-weight:600;color:#3b4967}
+#tab button[aria-selected=true]{background:#fff;color:var(--blue)}
+.petak{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:20px}
+.petak h2{grid-column:1/-1}.petak label.b{font-size:15px;line-height:1.25;gap:8px;border-top:1px solid var(--line)}
+@media(min-width:700px){.petak{grid-template-columns:repeat(3,minmax(0,1fr))}}
+label.b{display:flex;align-items:center;gap:12px;min-height:48px;padding:6px 0;border-top:1px solid var(--line);cursor:pointer}
 h2+label.b{border:0}
 label.b span{flex:1;min-width:0}
 small{display:block;color:var(--muted);font-size:13.5px}
@@ -38,40 +43,48 @@ details>*+*{margin-top:12px}
 #titik{position:absolute;width:36px;height:36px;margin:-18px 0 0 -18px;border:3px solid #ff3b5c;pointer-events:none}
 #tombol{list-style:none;padding:0}#tombol li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:4px 0}
 #tombol button{min-height:44px;padding:0 14px;border:0;background:none;color:#c42f2f;font-weight:600}
-pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;max-height:320px;overflow:auto}
+pre{white-space:pre-wrap;overflow-wrap:anywhere;font:13px/1.5 ui-monospace,monospace;max-height:50vh;overflow:auto}
 #pesan:empty{display:none}
 #galat{position:fixed;left:16px;right:16px;bottom:16px;max-width:520px;margin:auto;padding:14px 16px;border-radius:14px;background:#0f1b36;color:#fff}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}
 </style></head><body><main>
-<h1>WarungBot</h1>
-<section id="utama"><div><h2 id="keadaan">Menghubungkan</h2><p id="status" aria-live="polite"></p><p id="hitung"></p></div><button id="ganti">Jeda</button></section>
+<section id="utama"><div><h1 id="keadaan">Menghubungkan</h1><p id="status" aria-live="polite"></p><p id="hitung"></p></div><button id="ganti">Jeda</button></section>
+<div id="tab" role="tablist" aria-label="Bagian panel"></div>
 <div id="kisi"></div>
+<div data-tab="Catatan"><details open><summary>Catatan</summary><pre id="log"></pre></details>
 <details><summary>Ajari tombol</summary>
 <p>Untuk popup atau tombol yang belum dikenal bot. Pilih layar, sentuh tombolnya di gambar, beri nama, simpan. Bot akan menekannya tiap kali muncul. Jangan ajarkan tombol beli, iklan, atau pembayaran uang asli.</p>
 <div class="baris"><select id="pilih" aria-label="Pilih layar"></select><button id="muat">Tampilkan</button></div>
 <div id="wadah" hidden><img id="gbr" alt="Layar game"><div id="titik" hidden></div></div>
 <div class="baris"><input id="nama" placeholder="Nama tombol" aria-label="Nama tombol"><button id="simpan">Simpan tombol</button></div>
-<p id="pesan" aria-live="polite"></p><ul id="tombol"></ul></details>
-<details open><summary>Catatan</summary><pre id="log"></pre></details>
+<p id="pesan" aria-live="polite"></p><ul id="tombol"></ul></details></div>
 </main><p id="galat" role="alert" hidden></p>
 <script>
 const $=i=>document.getElementById(i),el=(t,p={},...k)=>{const e=Object.assign(document.createElement(t),p);e.append(...k);return e};
 let titik=null,layar=null,daftar='',tombol='',sibuk=0,waktu;
 const galat=t=>{$('galat').textContent=t;$('galat').hidden=false;clearTimeout(waktu);waktu=setTimeout(()=>$('galat').hidden=true,5000)};
 const kirim=async(p,d)=>{sibuk++;try{return(await fetch(p,{method:'POST',headers:{'X-WarungBot':'1'},body:JSON.stringify(d||{})})).ok}catch(e){return false}finally{sibuk--;segar()}};
-const isian={};
+const isian={},TAB=['Warung','Luar','Main','Angka','Catatan'],LETAK={'Warung':'Warung','Luar warung':'Luar','Kerja sampingan':'Main','Minigame warung':'Main'};
+let tab;try{tab=localStorage.tab}catch(e){}if(!TAB.includes(tab))tab='Warung';
+function buka(n){tab=n;try{localStorage.tab=n}catch(e){}
+ for(const b of $('tab').children){const p=b.textContent===n;b.setAttribute('aria-selected',p);b.tabIndex=p?0:-1}
+ for(const e of document.querySelectorAll('[data-tab]'))e.hidden=e.dataset.tab!==n}
+$('tab').append(...TAB.map(n=>{const b=el('button',{textContent:n,onclick:()=>buka(n)});b.setAttribute('role','tab');return b}));
+$('tab').onkeydown=e=>{const g={ArrowRight:1,ArrowLeft:-1}[e.key];if(g){const i=(TAB.indexOf(tab)+g+TAB.length)%TAB.length;buka(TAB[i]);$('tab').children[i].focus()}};
+const bagian=(n,s,petak)=>{s.dataset.tab=n;if(petak)s.className='petak';return s};
+buka(tab);
 async function bangun(){
  const d=await(await fetch('/setelan')).json(),kisi=[];
- for(const[judul,isi]of d.fitur)kisi.push(el('section',{},el('h2',{textContent:judul}),...isi.map(([k,n,ket])=>{
+ for(const[judul,isi]of d.fitur)kisi.push(bagian(LETAK[judul]||'Main',el('section',{},el('h2',{textContent:judul}),...isi.map(([k,n,ket])=>{
   const c=isian[k]=el('input',{type:'checkbox',id:k,disabled:true});c.setAttribute('role','switch');if(judul==='Kerja sampingan')c.dataset.kerja=1;
   c.onchange=async()=>{if(!await kirim('/atur',{kunci:k,nilai:c.checked}))galat(n+' gagal diubah. Coba lagi.')};
-  return el('label',{className:'b'},el('span',{},n,...(ket?[el('small',{textContent:ket})]:[])),c)})));
- kisi.push(el('section',{},el('h2',{textContent:'Stok dan energi'}),...d.angka.map(([k,n,sat,a,b])=>{
+  return el('label',{className:'b'},el('span',{},n,...(ket?[el('small',{textContent:ket})]:[])),c)})),(LETAK[judul]||'Main')==='Main'));
+ kisi.push(bagian('Angka',el('section',{},el('h2',{textContent:'Stok dan energi'}),...d.angka.map(([k,n,sat,a,b])=>{
   const c=isian[k]=el('input',{className:'isi',id:k,disabled:true,inputMode:a===null?'text':'numeric'});
   c.onchange=async()=>{const v=c.value.trim(),nilai=a===null?v:/^\d+$/.test(v)?+v:null,ok=nilai!==null&&await kirim('/atur',{kunci:k,nilai});
    c.classList.toggle('salah',!ok);if(!ok)galat(a===null?'Tulis jamnya seperti 18.30.':`${n}: isi angka ${a} sampai ${b}.`)};
-  return el('label',{className:'b'},el('span',{},n,...(sat?[el('small',{textContent:sat})]:[])),c)})));
- $('kisi').replaceChildren(...kisi)}
+  return el('label',{className:'b'},el('span',{},n,...(sat?[el('small',{textContent:sat})]:[])),c)}))));
+ $('kisi').replaceChildren(...kisi);buka(tab)}
 async function segar(){
  if(sibuk)return;
  let s;try{s=await(await fetch('/status')).json()}catch(e){
