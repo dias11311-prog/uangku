@@ -16,14 +16,12 @@ const MENU = {
   keyboard: [[TOMBOL.kuota, TOMBOL.status], [TOMBOL.tambah]], resize_keyboard: true, is_persistent: true
 };
 
-/* Bot pihak ketiga, bukan milik project ini. Ganti atau hapus barisnya kalau botnya mati. */
-const BOT_KUOTA = [
-  ['Telkomsel', 'https://t.me/TELKOMSEL_DIGIPOS_BOT'],
-  ['XL', 'https://t.me/SIDIVA_XLSMART_BOT'],
-  ['Axis', 'https://t.me/SIDIVA_XLSMART_BOT'],
-  ['Indosat', 'https://t.me/INDOSAT_ISIMPLE_BOT'],
-  ['Tri', 'https://t.me/TRI_RITA_BOT']
-];
+/* Server pihak ketiga tidak resmi, bukan milik XL. Nomor yang dicek dikirim ke sana. */
+const API_KUOTA = 'https://api.khfy-store.com:8443/cek_kuota?msisdn=';
+const PREFIKS = {
+  XL: ['0817', '0818', '0819', '0859', '0877', '0878', '0879'], Axis: ['0831', '0832', '0833', '0838']
+};
+const MAKS_NOMOR = 6;
 const WARNA = {
   Telkomsel: '🟥', 'by.U': '🟩', XL: '🟦', Axis: '🟪', Indosat: '🟨', Tri: '⬛', Smartfren: '🟧'
 };
@@ -204,9 +202,10 @@ function tanganiPesan(chatId, teks) {
   if (chatId !== pemilik) return;
 
   if (teks === TOMBOL.kuota) {
-    kirim(chatId, 'Pilih operator. Botnya terbuka, lalu masukkan nomormu di sana.\n\n' +
-      'Itu bot pihak ketiga: jangan pernah kasih OTP, PIN, atau password.',
-      baris2(BOT_KUOTA.map(([text, url]) => ({ text: berwarna('Cek ' + text, text), url }))));
+    const nomor = nomorTersimpan();
+    kirim(chatId, (nomor.length ? 'Pencet nomornya, atau ketik nomor lain.' : 'Ketik nomor XL atau Axis kamu, contoh: 0817xxxxxxx') +
+      '\n\nNomor dikirim ke server pihak ketiga (khfy-store), bukan server resmi XL.',
+      nomor.length ? tombolNomor(nomor) : null);
   } else if (teks === TOMBOL.status) {
     const s = infoStatus();
     kirim(chatId, s.teks, s.tombol);
@@ -214,6 +213,8 @@ function tanganiPesan(chatId, teks) {
     kirim(chatId, 'Operatornya apa?', baris2(PILIHAN_OPERATOR.map(o => ({ text: berwarna(o, o), callback_data: 'op:' + o }))));
   } else if (teks.startsWith('/')) {
     kirim(chatId, BANTUAN);
+  } else if (/^\+?[\d\s-]{9,20}$/.test(teks)) {
+    kirim(chatId, cekKuota(rapikanNomor(teks)));
   } else {
     const hasil = uraikan(teks, hariIni());
     kirim(chatId, hasil.error ? hasil.error + '\n\n' + BANTUAN : simpanPaket(hasil));
@@ -235,6 +236,11 @@ function tanganiTombol(chatId, pesanId, cb) {
     if (!sekali('simpan' + pesanId)) return; // pencet dua kali
     const kini = hariIni();
     ganti(simpanPaket({ operator: a, nama: '', kuota: '', harga: '', dicatat: kini, habis: tambahHari(kini, Number(b)) }));
+  } else if (aksi === 'cek') {
+    kirim(chatId, cekKuota(a));
+  } else if (aksi === 'lupa') {
+    PropertiesService.getScriptProperties().deleteProperty('NOMOR');
+    ganti('Daftar nomor dihapus.');
   } else if (aksi === 'hapus') {
     const p = cariPaket(a);
     if (!p) return ganti('Paket itu sudah tidak ada.');
@@ -246,6 +252,55 @@ function tanganiTombol(chatId, pesanId, cb) {
   } else if (aksi === 'batal') {
     ganti('Batal, tidak ada yang dihapus.');
   }
+}
+
+function rapikanNomor(teks) { return teks.replace(/\D/g, '').replace(/^62/, '0'); }
+
+function operatorNomor(nomor) {
+  if (!/^08\d{7,11}$/.test(nomor)) return '';
+  return Object.keys(PREFIKS).find(o => PREFIKS[o].includes(nomor.slice(0, 4))) || '';
+}
+
+function nomorTersimpan() {
+  return JSON.parse(PropertiesService.getScriptProperties().getProperty('NOMOR') || '[]');
+}
+
+function tombolNomor(nomor) {
+  const t = baris2(nomor.map(n => ({ text: berwarna(n, operatorNomor(n)), callback_data: 'cek:' + n })));
+  t.inline_keyboard.push([{ text: '🗑 Hapus daftar nomor', callback_data: 'lupa' }]);
+  return t;
+}
+
+function cekKuota(nomor) {
+  const operator = operatorNomor(nomor);
+  if (!operator) return 'Itu bukan nomor XL atau Axis. Operator lain belum bisa dicek dari sini.';
+  let respons;
+  try {
+    respons = UrlFetchApp.fetch(API_KUOTA + nomor, { muteHttpExceptions: true });
+  } catch (e) {
+    console.error('Server kuota tidak bisa dihubungi.'); // pesan aslinya memuat nomor HP
+    return 'Server cek kuota tidak bisa dihubungi. Coba lagi nanti, atau cek di aplikasi resmi.';
+  }
+  let data;
+  try { data = JSON.parse(respons.getContentText()); } catch (e) { data = null; }
+  if (!data) return 'Server cek kuota sedang bermasalah (kode ' + respons.getResponseCode() + ').';
+  const isi = data.data || {};
+  const teks = htmlKeTeks(data.status === true ? isi.hasil : isi.keteranganError || data.message);
+  if (data.status !== true) return 'Tidak berhasil dicek.' + (teks ? '\n\n' + teks : '');
+  if (!teks) return 'Server menjawab, tapi tidak ada data kuotanya.';
+
+  const daftar = [nomor].concat(nomorTersimpan().filter(n => n !== nomor)).slice(0, MAKS_NOMOR);
+  PropertiesService.getScriptProperties().setProperty('NOMOR', JSON.stringify(daftar));
+  return berwarna(operator + ' ' + nomor, operator) + '\n\n' + teks;
+}
+
+function htmlKeTeks(html) {
+  return String(html || '')
+    .replace(/<(style|script)[\s\S]*?<\/\1>/gi, '')
+    .replace(/<br\s*\/?>|<\/(p|div|tr|li|h\d)>/gi, '\n')
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#0?39;/g, "'").replace(/&amp;/g, '&')
+    .replace(/[ \t]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
 function baris2(tombol) {

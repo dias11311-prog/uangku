@@ -2,7 +2,7 @@
 
 Bot Telegram pribadi untuk mencatat paket data dan mengingatkan H-2 dan H-1 (sekitar jam 08.00-09.00 WIB). Jalan di Google Apps Script, data disimpan di Properti Skrip project itu.
 
-Bot **tidak** membaca sisa kuota sendiri. Tombol **Cek Kuota** membuka bot pihak ketiga (daftarnya di `BOT_KUOTA` dalam `Code.gs`). Jangan pernah memberi OTP, PIN, atau password ke bot itu.
+**Cek Kuota** baru mendukung XL dan Axis. Datanya dari server pihak ketiga tidak resmi (`API_KUOTA` di `Code.gs`), jadi nomor yang dicek dikirim ke sana dan layanannya bisa mati kapan saja. Bot tidak pernah meminta OTP, PIN, atau password.
 
 ## Pasang
 
@@ -19,7 +19,7 @@ Setelah terhubung, bot mengabaikan pesan dari akun lain.
 
 | Tombol | Hasil |
 |---|---|
-| 📊 Cek Kuota | Pilih operator, lalu bot pengecek kuotanya terbuka |
+| 📊 Cek Kuota | Ketik nomor XL/Axis, sisa kuotanya tampil di chat. Nomor yang berhasil dicek jadi tombol |
 | 📱 Info Status | Semua paket yang dicatat dan sisa harinya, plus tombol hapus |
 | ➕ Tambah Paket | Pilih operator, pilih masa aktif, langsung tersimpan |
 
