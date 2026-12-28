@@ -2,7 +2,7 @@
 /* Uangku: pencatat keuangan pribadi. Semua data tersimpan di localStorage perangkat ini. */
 
 const KEY = 'uangku_v1';
-const APP_VERSION = '1.1';
+const APP_VERSION = '1.2';
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -97,7 +97,7 @@ const ICON_CHOICES = ['food', 'fuel', 'bus', 'wifi', 'phone', 'home', 'bolt', 'c
 const PAL = ['#2457d6', '#e08a00', '#0f9e8f', '#7c4ddb', '#d9534f', '#0b8fd6', '#d63d8a', '#1f9d4c', '#e0642a', '#5257d6', '#5b6b82', '#9a6b12'];
 
 const OUT_CATS = [['makan', 'Makan & minum', 'food'], ['transport', 'Bensin & transport', 'fuel'], ['kuota', 'Kuota & pulsa', 'wifi'], ['kos', 'Kos / tempat tinggal', 'home'], ['listrik', 'Listrik & air', 'bolt'], ['belanja', 'Belanja kebutuhan', 'cart'], ['jajan', 'Jajan & ngopi', 'coffee'], ['rawat', 'Perawatan diri', 'sparkle'], ['hiburan', 'Hiburan', 'film'], ['sehat', 'Kesehatan', 'pill'], ['keluarga', 'Keluarga / kasih orang', 'users'], ['lain', 'Lainnya', 'dots']];
-const IN_CATS = [['gaji', 'Gaji', 'briefcase'], ['bonus', 'Bonus', 'gift'], ['sampingan', 'Sampingan', 'trend'], ['dikasih', 'Dikasih orang', 'hand'], ['lainin', 'Lainnya', 'dots']];
+const IN_CATS = [['gaji', 'Gaji', 'briefcase'], ['kembali', 'Uang kembali (pinjaman)', 'repeat'], ['bonus', 'Bonus', 'gift'], ['sampingan', 'Sampingan', 'trend'], ['dikasih', 'Dikasih orang', 'hand'], ['lainin', 'Lainnya', 'dots']];
 const WAL = { cash: 'Cash', bank: 'Bank', tab: 'Tabungan' };
 const WCOL = { cash: '#e9a83a', bank: '#3d8bff', tab: '#1fae7e' };
 const MOVES = [
@@ -114,7 +114,7 @@ function fresh() {
   const mk = (arr, off) => arr.map(([id, name, icon], i) => ({ id, name, icon, color: PAL[(i + off) % PAL.length], budget: null }));
   return {
     v: 1, setup: false,
-    settings: { payday: 0, glass: true, lastBackup: null, lastWallet: 'cash' },
+    settings: { payday: 0, glass: true, lastBackup: null, lastWallet: 'cash', catKembali: true },
     cats: { out: mk(OUT_CATS, 0), in: mk(IN_CATS, 7) },
     tx: [], periods: [],
     goal: { name: 'Lamaran', target: null, deadline: null },
@@ -124,6 +124,14 @@ function fresh() {
 let S;
 try { S = JSON.parse(localStorage.getItem(KEY)); } catch (e) { S = null; }
 if (!S || !Array.isArray(S.tx)) S = fresh();
+// Data dari versi < 1.2 belum punya kategori "Uang kembali". Ditambahkan sekali saja, jadi kalau dihapus tidak muncul lagi.
+function migrate() {
+  S.settings = S.settings || {};
+  if (S.settings.catKembali) return;
+  if (!S.cats.in.some(c => c.id === 'kembali')) S.cats.in.splice(1, 0, { id: 'kembali', name: 'Uang kembali (pinjaman)', icon: 'repeat', color: '#0b8fd6', budget: null });
+  S.settings.catKembali = true;
+}
+migrate();
 function save() {
   try { localStorage.setItem(KEY, JSON.stringify(S)); }
   catch (e) { toast('Gagal menyimpan. Memori HP penuh?', 'danger'); }
@@ -134,6 +142,8 @@ function catOf(t, id) {
   if (id === '_init') return { name: 'Saldo awal', icon: 'wallet', color: '#5b6b82' };
   return (S.cats[t] || []).find(c => c.id === id) || { name: 'Kategori terhapus', icon: 'dots', color: '#8a94a6' };
 }
+// Pemasukan yang boleh menambah jatah: masuk ke Cash/Bank dan bukan Gaji (Gaji memulai periode baru).
+const canJatah = t => t.t === 'in' && t.w !== 'tab' && t.cat !== 'gaji' && t.cat !== '_init';
 function balances() {
   const b = { cash: 0, bank: 0, tab: 0 };
   for (const t of S.tx) {
@@ -153,17 +163,18 @@ const after = (t, p) => t.d > p.start || (t.d === p.start && (t.ts || 0) >= (p.t
 const txIn = r => S.tx.filter(t => after(t, r.p) && !(r.n && after(t, r.n)));
 function pstats(i) {
   const r = periodRange(i), L = txIn(r);
-  let spent = 0, fromTab = 0, income = 0, toTab = 0, tabSpent = 0;
+  let spent = 0, fromTab = 0, income = 0, toTab = 0, tabSpent = 0, back = 0;
   const byCat = {};
   for (const t of L) {
     if (t.t === 'out' && t.w !== 'tab') { spent += t.amt; byCat[t.cat] = (byCat[t.cat] || 0) + t.amt; }
     if (t.t === 'out' && t.w === 'tab') tabSpent += t.amt;
     if (t.t === 'in' && t.cat !== '_init') income += t.amt;
+    if (t.j && canJatah(t)) back += t.amt;
     if (t.t === 'move' && t.w === 'tab' && t.to !== 'tab' && t.sys !== 'realloc') fromTab += t.amt;
     if (t.t === 'move' && t.to === 'tab' && t.w !== 'tab' && t.sys !== 'realloc') toTab += t.amt;
   }
-  const budget = r.jatah + fromTab;
-  return { r, L, spent, fromTab, income, toTab, tabSpent, byCat, budget, sisa: budget - spent };
+  const budget = r.jatah + fromTab + back;
+  return { r, L, spent, fromTab, back, income, toTab, tabSpent, byCat, budget, sisa: budget - spent };
 }
 const curIdx = () => S.periods.length - 1;
 
@@ -217,7 +228,7 @@ function txRow(t) {
     sub = `${WAL[t.w]} → ${WAL[t.to]}${t.note ? ' · ' + esc(t.note) : ''}`;
   } else {
     const c = catOf(t.t, t.cat); icon = c.icon; name = esc(c.name); color = c.color; cls = t.t;
-    sub = WAL[t.w] + (t.note ? ' · ' + esc(t.note) : '');
+    sub = WAL[t.w] + (t.j && canJatah(t) ? ' · tambah jatah' : '') + (t.note ? ' · ' + esc(t.note) : '');
     amt = (t.t === 'out' ? '−' : '+') + rp(t.amt);
   }
   return `<button class="tx" data-act="editTx" data-id="${t.id}"><span class="ic" style="background:${color}1a;color:${color}">${ic(icon)}</span>
@@ -316,6 +327,7 @@ function vHome() {
     <div class="row"><span>Terpakai ${rpS(st.spent)}</span><span>dari ${rp(st.budget)}</span></div>
     <div class="perday"><span>Aman dipakai per hari<small>${dl} hari lagi ke gajian (${fdate(np)})</small></span><b>${rp(perDay)}</b></div>
     ${st.fromTab ? `<div class="note">Termasuk ambil dari tabungan ${rp(st.fromTab)} periode ini.</div>` : ''}
+    ${st.back ? `<div class="note">Termasuk uang masuk yang menambah jatah ${rp(st.back)}.</div>` : ''}
   </section>
   <div class="wallets">${wal('cash')}${wal('bank')}${wal('tab')}</div>
   <button class="acct glass" data-act="adjust" data-w="bank"><span>${ic('bank')}</span><span class="m">Total di rekening (Bank + Tabungan)<small>Harus sama dengan saldo m-banking. Ketuk kalau beda.</small></span><b>${rp(b.bank + b.tab)}</b></button>
@@ -494,6 +506,7 @@ function stepAmount() {
       <button class="catpick" data-act="toCat">${head}</button></div>
     ${seg}
     ${draft.t === 'out' && draft.w === 'tab' ? '<p class="hint" style="text-align:center">Dibayar langsung dari tabungan, tidak mengurangi jatah.</p>' : ''}
+    ${canJatah(draft) ? `<button class="li jsw glass" data-act="toggleJ" role="switch" aria-checked="${!!draft.j}"><span class="m"><b>Tambahkan ke jatah</b><small>Nyalakan untuk uang yang balik, misalnya pinjaman dibayar</small></span><span class="switch ${draft.j ? 'on' : ''}"></span></button>` : ''}
     <div class="amt"><span class="rp">Rp</span><span id="amtV">${draft.amt.toLocaleString('id-ID')}</span></div>
     <div class="chips">${fav.map(a => `<button class="chip fav" data-act="setAmt" data-a="${a}">${rpS(a)}</button>`).join('')}${base.map(a => `<button class="chip" data-act="setAmt" data-a="${a}">${rpS(a)}</button>`).join('')}</div>
     <div class="meta"><label class="chip2">${ic('cal')}<span id="dateL">${dayLabel(draft.d)}</span><input type="date" id="dateIn" value="${draft.d}" max="${today()}" aria-label="Tanggal"></label>
@@ -531,6 +544,7 @@ function commitTx(skipConfirm) {
   const before = warnSnap();
   const rec = { id: draft.id || uid(), ts: draft.ts || Date.now(), t: draft.t, amt: draft.amt, cat: draft.t === 'move' ? null : draft.cat, w: draft.w, to: draft.t === 'move' ? draft.to : null, note: draft.note.trim(), d: draft.d };
   if (draft.sys) rec.sys = draft.sys;
+  if (draft.j && canJatah(rec)) rec.j = true;
   if (isNew) S.tx.push(rec); else S.tx[S.tx.findIndex(t => t.id === rec.id)] = rec;
   if (rec.t === 'out' && rec.w !== 'tab') S.settings.lastWallet = rec.w;
   save();
@@ -540,7 +554,7 @@ function commitTx(skipConfirm) {
   const w = warnMsg(before);
   if (w) toast(w, 'warn');
   else if (bal[rec.w] < 0) toast(`Saldo ${WAL[rec.w]} jadi minus. Cek lagi atau sesuaikan saldo.`, 'warn');
-  else toast(isNew ? 'Tersimpan' : 'Diperbarui');
+  else toast((isNew ? 'Tersimpan' : 'Diperbarui') + (rec.j ? `. Jatah +${rp(rec.amt)}` : ''));
 }
 
 /* ---------- periode ---------- */
@@ -602,7 +616,7 @@ function recSheet() {
 }
 const ADJ = {
   cash: { title: 'Cocokkan uang tunai', label: 'Uang tunai di dompet sekarang', sub: b => `Di aplikasi: <b>${rp(b.cash)}</b>. Hitung uang di dompetmu lalu isi di bawah. Selisihnya dicatat sebagai "Tidak tercatat" dan ikut dihitung ke jatah.`, cur: b => b.cash },
-  bank: { title: 'Cocokkan dengan m-banking', label: 'Saldo rekening di m-banking sekarang', sub: b => `Di aplikasi: Bank ${rp(b.bank)} + Tabungan ${rp(b.tab)} = <b>${rp(b.bank + b.tab)}</b>. Isi saldo yang tertulis di m-banking. Bagian tabungan tidak berubah, selisihnya masuk ke Bank sebagai "Tidak tercatat".`, cur: b => b.bank + b.tab },
+  bank: { title: 'Cocokkan dengan m-banking', label: 'Saldo rekening di m-banking sekarang', sub: b => `Di aplikasi: Bank ${rp(b.bank)} + Tabungan ${rp(b.tab)} = <b>${rp(b.bank + b.tab)}</b>. Isi saldo yang tertulis di m-banking. Bagian tabungan tidak berubah, selisihnya masuk ke Bank sebagai "Tidak tercatat" dan ikut dihitung ke jatah. Kalau selisihnya karena gaji, catat lewat Pemasukan → Gaji.`, cur: b => b.bank + b.tab },
   tab: { title: 'Ubah bagian tabungan', label: 'Bagian rekening yang dianggap tabungan', sub: b => `Total rekening tetap ${rp(b.bank + b.tab)}. Di sini kamu cuma mengubah berapa bagiannya yang dihitung sebagai tabungan; sisanya jadi uang Bank. Tidak mengubah jatah.`, cur: b => b.tab },
 };
 function adjustSheet(w) {
@@ -646,8 +660,9 @@ const A = {
   add: d => openAdd(d.t),
   setType: d => { draft.t = d.t; draft.cat = null; if (d.t === 'in') draft.w = 'bank'; stepCat(); },
   toCat: () => { if (draft.sys) return; stepCat(); },
-  pickCat: d => { draft.cat = d.id; stepAmount(); },
+  pickCat: d => { if (draft.cat !== d.id) draft.j = draft.t === 'in' && d.id === 'kembali'; draft.cat = d.id; stepAmount(); },
   pickMove: d => { const m = MOVES[+d.i]; draft.w = m.w; draft.to = m.to; stepAmount(); },
+  toggleJ: () => { draft.j = !draft.j; stepAmount(); },
   setW: d => { draft.w = d.w; const a = draft.amt; stepAmount(); draft.amt = a; updAmt(); },
   key: d => {
     if (d.k === 'del') draft.amt = Math.floor(draft.amt / 10);
@@ -726,7 +741,7 @@ const A = {
     if (d.w === 'tab') {
       if (real > b.bank + b.tab) return toast('Lebih besar dari total rekening', 'warn');
       S.tx.push({ id: uid(), ts: Date.now(), t: 'move', amt: Math.abs(diff), w: diff > 0 ? 'bank' : 'tab', to: diff > 0 ? 'tab' : 'bank', cat: null, sys: 'realloc', note: '', d: today() });
-    } else S.tx.push({ id: uid(), ts: Date.now(), t: diff < 0 ? 'out' : 'in', amt: Math.abs(diff), cat: '_adj', w: d.w, to: null, note: 'Penyesuaian saldo', d: today() });
+    } else S.tx.push({ id: uid(), ts: Date.now(), t: diff < 0 ? 'out' : 'in', amt: Math.abs(diff), cat: '_adj', w: d.w, to: null, note: 'Penyesuaian saldo', d: today(), ...(diff > 0 ? { j: true } : {}) });
     save(); closeSheet(); render(); toast('Saldo disesuaikan');
   },
   toggleGlass: () => { S.settings.glass = !S.settings.glass; save(); render(); },
@@ -776,7 +791,7 @@ document.addEventListener('input', e => {
     if (el.id === 'adjV') {
       const w = $('[data-act=adjSave]').dataset.w, diff = v - ADJ[w].cur(balances()), box = $('#adjSum');
       box.style.display = el.value ? '' : 'none';
-      const info = diff === 0 ? 'Sudah cocok' : w === 'tab' ? (diff > 0 ? 'Dipindah dari Bank ke Tabungan' : 'Dipindah dari Tabungan ke Bank') : diff < 0 ? 'Dicatat sebagai pengeluaran tidak tercatat' : 'Dicatat sebagai pemasukan tidak tercatat';
+      const info = diff === 0 ? 'Sudah cocok' : w === 'tab' ? (diff > 0 ? 'Dipindah dari Bank ke Tabungan' : 'Dipindah dari Tabungan ke Bank') : diff < 0 ? 'Dicatat sebagai pengeluaran tidak tercatat, jatah berkurang' : 'Dicatat sebagai pemasukan tidak tercatat, jatah bertambah';
       box.innerHTML = `<div><span>Selisih</span><b style="color:${diff < 0 ? 'var(--danger)' : 'var(--ok)'}">${diff < 0 ? '−' : '+'}${rp(Math.abs(diff))}</b></div><div style="color:var(--muted)">${info}</div>`;
     }
   }
@@ -789,7 +804,7 @@ document.addEventListener('change', async e => {
     try {
       const data = JSON.parse(await el.files[0].text());
       if (!data || !Array.isArray(data.tx) || !data.cats || !Array.isArray(data.periods)) throw new Error('format');
-      ask('Pulihkan backup?', `Data di HP ini akan diganti dengan isi file (${data.tx.length} catatan).`, 'Pulihkan', () => { S = data; save(); page = 'home'; render(); toast('Data dipulihkan'); });
+      ask('Pulihkan backup?', `Data di HP ini akan diganti dengan isi file (${data.tx.length} catatan).`, 'Pulihkan', () => { S = data; migrate(); save(); page = 'home'; render(); toast('Data dipulihkan'); });
     } catch (err) { toast('File bukan backup Uangku yang valid', 'danger'); }
     el.value = '';
   }
