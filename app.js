@@ -2,7 +2,7 @@
 /* Uangku: pencatat keuangan pribadi. Semua data tersimpan di localStorage perangkat ini. */
 
 const KEY = 'uangku_v1';
-const APP_VERSION = '1.4';
+const APP_VERSION = '1.5';
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -18,13 +18,13 @@ const BLN_L = ['Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni', 'Juli', '
 const HARI = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
 function rp(n) { const s = n < 0 ? '−' : ''; return s + 'Rp' + Math.abs(Math.round(n)).toLocaleString('id-ID'); }
+// Versi singkat yang tidak pernah membulatkan: 300.000 -> 300rb, 100.700 -> 100,7rb.
+// Kalau singkatannya tidak persis (985.571), tampilkan penuh.
 function rpS(n) {
-  const a = Math.abs(n), s = n < 0 ? '−' : '';
-  const f = v => v.toLocaleString('id-ID', { maximumFractionDigits: 1 });
-  if (a >= 1e9) return s + 'Rp' + f(a / 1e9) + 'M';
-  if (a >= 1e6) return s + 'Rp' + f(a / 1e6) + 'jt';
-  if (a >= 1e3) return s + 'Rp' + f(Math.round(a / 100) / 10) + 'rb';
-  return s + 'Rp' + a;
+  const a = Math.abs(n);
+  for (const [unit, dec, suf] of [[1e9, 2, 'M'], [1e6, 2, 'jt'], [1e3, 1, 'rb']])
+    if (a >= unit && a < unit * 1000 && a % (unit / 10 ** dec) === 0) return (n < 0 ? '−' : '') + 'Rp' + (a / unit).toLocaleString('id-ID', { maximumFractionDigits: dec }) + suf;
+  return rp(n);
 }
 function fdate(s, withYear) {
   const d = parse(s); const y = withYear || d.getFullYear() !== new Date().getFullYear();
@@ -319,7 +319,7 @@ function vHome() {
     alerts += `<div class="alert glass">${ic('download')}<div class="m"><b>${lb ? 'Sudah lama belum backup' : 'Belum pernah backup'}</b>Kalau HP rusak/hilang, data ikut hilang.</div><div class="acts"><button class="btn sm primary" data-act="backupSheet">Backup</button></div></div>`;
 
   const recent = sortTx(S.tx.filter(t => t.cat !== '_init')).slice(0, 6);
-  const wal = k => `<button class="w glass" data-act="adjust" data-w="${k}" aria-label="Sesuaikan saldo ${WAL[k]}"><div class="n"><i class="dot" style="background:${WCOL[k]}"></i>${WAL[k]}</div><div class="v ${b[k] < 0 ? 'neg' : ''}" style="--n:${rp(b[k]).length}">${rp(b[k])}</div></button>`;
+  const wal = k => `<button class="w glass" data-act="adjust" data-w="${k}" aria-label="Sesuaikan saldo ${WAL[k]}"><div class="n"><i class="dot" style="background:${WCOL[k]}"></i>${WAL[k]}</div><div class="v ${b[k] < 0 ? 'neg' : ''}" style="--n:${rpS(b[k]).length}">${rpS(b[k])}</div></button>`;
   return `
   <div class="top"><div><small>${HARI[now.getDay()]}, ${fdate(today())}</small><h1>Uangku</h1></div>
     <div class="pill glass">Sejak gajian ${fdate(st.r.start)}</div></div>
@@ -327,7 +327,7 @@ function vHome() {
     <div class="lbl">${st.sisa < 0 ? 'Lewat dari jatah' : 'Sisa jatah sampai gajian'}</div>
     <div class="big ${st.sisa < 0 ? 'neg' : ''}">${rp(st.sisa)}</div>
     <div class="bar ${pct >= 100 ? 'over' : pct >= 80 ? 'warn' : ''}"><i style="width:${Math.min(100, pct)}%"></i></div>
-    <div class="row"><span>Terpakai ${rp(st.spent)}</span><span>dari ${rp(st.budget)}</span></div>
+    <div class="row"><span>Terpakai ${rpS(st.spent)}</span><span>dari ${rp(st.budget)}</span></div>
     <div class="perday"><span>Aman dipakai per hari<small>${dl} hari lagi ke gajian (${fdate(np)})</small></span><b>${rp(perDay)}</b></div>
     ${follow() ? '<div class="note">Sama dengan uang Cash + Bank kamu sekarang.</div>' : ''}
     ${!follow() && st.fromTab ? `<div class="note">Termasuk ambil dari tabungan ${rp(st.fromTab)} periode ini.</div>` : ''}
@@ -386,7 +386,7 @@ function vStats() {
     <div class="kpi glass"><small>Ambil tabungan</small><b>${rp(st.fromTab + st.tabSpent)}</b></div>
   </div>
   <section class="card glass"><h2>Per kategori</h2>
-    ${items.length ? `<div class="donutwrap">${donut(items, st.spent)}<div class="donutc"><small>Total</small><b>${rp(st.spent)}</b><small>jatah ${rp(st.budget)}</small></div></div>` : ''}
+    ${items.length ? `<div class="donutwrap">${donut(items, st.spent)}<div class="donutc"><small>Total</small><b>${rpS(st.spent)}</b><small>jatah ${rpS(st.budget)}</small></div></div>` : ''}
     ${rows || '<div class="empty">Belum ada pengeluaran di periode ini.</div>'}
   </section>
   ${tstats.length > 1 ? `<section class="card glass"><h2>Pengeluaran per periode</h2><div class="trend">${trend}</div></section>` : ''}
@@ -400,7 +400,7 @@ function vTab() {
     let body = '';
     if (g.target) {
       const pct = Math.min(100, Math.max(0, b.tab / g.target * 100)), rem = Math.max(0, g.target - b.tab);
-      body = `<div class="bar"><i style="width:${pct}%"></i></div><div class="row"><span>${Math.floor(pct)}% · kurang ${rp(rem)}</span><span>target ${rp(g.target)}</span></div>`;
+      body = `<div class="bar"><i style="width:${pct}%"></i></div><div class="row"><span>${Math.floor(pct)}% · kurang ${rp(rem)}</span><span>target ${rpS(g.target)}</span></div>`;
       if (g.deadline && rem > 0) {
         const [y, m] = g.deadline.split('-').map(Number), n = new Date();
         const months = (y * 12 + m) - (n.getFullYear() * 12 + n.getMonth() + 1);
@@ -416,7 +416,7 @@ function vTab() {
   return `
   <div class="top"><div><small>Tabungan</small><h1>Celengan</h1></div></div>
   <section class="hero glass"><div class="lbl">Total tabungan</div><div class="big ${b.tab < 0 ? 'neg' : ''}">${rp(b.tab)}</div>
-    <div class="row"><span>Periode ini masuk ${rp(st.toTab)}</span><span>diambil ${rp(st.fromTab + st.tabSpent)}</span></div>
+    <div class="row"><span>Periode ini masuk ${rpS(st.toTab)}</span><span>diambil ${rpS(st.fromTab + st.tabSpent)}</span></div>
     <div class="note">Fisiknya ada di rekening bank yang sama. Ingat: aplikasi cuma memisahkan angkanya.</div></section>
   <div class="btns"><button class="btn primary grow" data-act="tabMove" data-dir="in">${ic('plus')}Nabung</button><button class="btn ghost glass grow" data-act="tabMove" data-dir="out">${ic('minus')}Ambil</button></div>
   ${goal}
@@ -513,7 +513,7 @@ function stepAmount() {
     ${draft.t === 'out' && draft.w === 'tab' ? '<p class="hint" style="text-align:center">Dibayar langsung dari tabungan, tidak mengurangi jatah.</p>' : ''}
     ${!follow() && canJatah(draft) ? `<button class="li jsw glass" data-act="toggleJ" role="switch" aria-checked="${!!draft.j}"><span class="m"><b>Tambahkan ke jatah</b><small>Nyalakan untuk uang yang balik, misalnya pinjaman dibayar</small></span><span class="switch ${draft.j ? 'on' : ''}"></span></button>` : ''}
     <div class="amt"><span class="rp">Rp</span><span id="amtV">${draft.amt.toLocaleString('id-ID')}</span></div>
-    <div class="chips">${fav.map(a => `<button class="chip fav" data-act="setAmt" data-a="${a}">${rp(a)}</button>`).join('')}${base.map(a => `<button class="chip" data-act="setAmt" data-a="${a}">${rpS(a)}</button>`).join('')}</div>
+    <div class="chips">${fav.map(a => `<button class="chip fav" data-act="setAmt" data-a="${a}">${rpS(a)}</button>`).join('')}${base.map(a => `<button class="chip" data-act="setAmt" data-a="${a}">${rpS(a)}</button>`).join('')}</div>
     <div class="meta"><label class="chip2">${ic('cal')}<span id="dateL">${dayLabel(draft.d)}</span><input type="date" id="dateIn" value="${draft.d}" max="${today()}" aria-label="Tanggal"></label>
       <button class="chip2" data-act="toggleNote">${ic('note')}<span>${draft.note ? 'Catatan ✓' : 'Catatan'}</span></button></div>
     <input class="field" id="noteIn" placeholder="Catatan (opsional)" maxlength="60" value="${esc(draft.note)}" style="${draft.note ? '' : 'display:none'}">
@@ -595,7 +595,7 @@ function startPeriod(start, ts) {
 function catListSheet(t) {
   openSheet(`<div class="sh-title">${t === 'out' ? 'Kategori pengeluaran' : 'Kategori pemasukan'}</div>
     <div class="sh-sub">${t === 'out' ? 'Ketuk untuk ubah nama, ikon, atau jatah per kategori. Jatah per kategori opsional: kosongkan kalau tidak perlu.' : 'Kategori Gaji dipakai untuk memulai periode baru.'}</div>
-    <div class="list glass" style="margin-top:0">${S.cats[t].map(c => `<button class="li" data-act="catEdit" data-t="${t}" data-id="${c.id}"><span class="ic" style="background:${c.color}1a;color:${c.color}">${ic(c.icon)}</span><span class="m"><b>${esc(c.name)}</b></span>${c.budget ? `<span class="val">${rp(c.budget)}</span>` : ''}</button>`).join('')}</div>
+    <div class="list glass" style="margin-top:0">${S.cats[t].map(c => `<button class="li" data-act="catEdit" data-t="${t}" data-id="${c.id}"><span class="ic" style="background:${c.color}1a;color:${c.color}">${ic(c.icon)}</span><span class="m"><b>${esc(c.name)}</b></span>${c.budget ? `<span class="val">${rpS(c.budget)}</span>` : ''}</button>`).join('')}</div>
     <div class="rowb"><button class="btn ghost grow" data-act="catEdit" data-t="${t}" data-id="">${ic('plus')}Tambah kategori</button></div>`);
 }
 let catDraft = null;
