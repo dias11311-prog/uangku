@@ -58,14 +58,15 @@ body.noglass .glass{-webkit-backdrop-filter:none;backdrop-filter:none;background
 
 /* wallets */
 .wallets{display:flex;gap:8px;margin-top:12px}
-.w{flex:1;border-radius:20px;padding:11px 12px;text-align:left;min-width:0}
+.w{flex:1;border-radius:20px;padding:11px 10px;container-type:inline-size;text-align:left;min-width:0}
 .w .n{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
 .dot{width:8px;height:8px;border-radius:50%;display:inline-block;flex:none}
-.w .v{font-size:14px;font-weight:700;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.w .v{font-size:14px;font-size:min(14px,calc(100cqi / (var(--n,8) * .64)));font-weight:700;margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .w .v.neg{color:var(--danger)}
 
 /* buttons */
 .btns{display:flex;gap:8px;margin-top:12px}
+.btns .btn.grow{padding:0 8px;min-width:0}
 .btn{height:50px;border-radius:25px;display:inline-flex;align-items:center;justify-content:center;gap:8px;font-weight:600;font-size:15px;padding:0 18px;transition:transform .12s}
 .btn:active{transform:scale(.97)}
 .btn.grow{flex:1}

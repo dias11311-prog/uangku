@@ -2,7 +2,7 @@
 /* Uangku: pencatat keuangan pribadi. Semua data tersimpan di localStorage perangkat ini. */
 
 const KEY = 'uangku_v1';
-const APP_VERSION = '1.2';
+const APP_VERSION = '1.3';
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -144,9 +144,11 @@ function catOf(t, id) {
 }
 // Pemasukan yang boleh menambah jatah: masuk ke Cash/Bank dan bukan Gaji (Gaji memulai periode baru).
 const canJatah = t => t.t === 'in' && t.w !== 'tab' && t.cat !== 'gaji' && t.cat !== '_init';
-function balances() {
+// Bawaan: sisa jatah = uang Cash + Bank. Kalau dimatikan di Atur, jatah jadi batas tetap per periode.
+const follow = () => S.settings.follow !== false;
+function balances(list = S.tx) {
   const b = { cash: 0, bank: 0, tab: 0 };
-  for (const t of S.tx) {
+  for (const t of list) {
     if (t.t === 'in') b[t.w] += t.amt;
     else if (t.t === 'out') b[t.w] -= t.amt;
     else { b[t.w] -= t.amt; b[t.to] += t.amt; }
@@ -173,7 +175,8 @@ function pstats(i) {
     if (t.t === 'move' && t.w === 'tab' && t.to !== 'tab' && t.sys !== 'realloc') fromTab += t.amt;
     if (t.t === 'move' && t.to === 'tab' && t.w !== 'tab' && t.sys !== 'realloc') toTab += t.amt;
   }
-  const budget = r.jatah + fromTab + back;
+  let budget = r.jatah + fromTab + back;
+  if (follow()) { const b = balances(r.n ? S.tx.filter(t => !after(t, r.n)) : S.tx); budget = spent + b.cash + b.bank; }
   return { r, L, spent, fromTab, back, income, toTab, tabSpent, byCat, budget, sisa: budget - spent };
 }
 const curIdx = () => S.periods.length - 1;
@@ -228,7 +231,7 @@ function txRow(t) {
     sub = `${WAL[t.w]} → ${WAL[t.to]}${t.note ? ' · ' + esc(t.note) : ''}`;
   } else {
     const c = catOf(t.t, t.cat); icon = c.icon; name = esc(c.name); color = c.color; cls = t.t;
-    sub = WAL[t.w] + (t.j && canJatah(t) ? ' · tambah jatah' : '') + (t.note ? ' · ' + esc(t.note) : '');
+    sub = WAL[t.w] + (!follow() && t.j && canJatah(t) ? ' · tambah jatah' : '') + (t.note ? ' · ' + esc(t.note) : '');
     amt = (t.t === 'out' ? '−' : '+') + rp(t.amt);
   }
   return `<button class="tx" data-act="editTx" data-id="${t.id}"><span class="ic" style="background:${color}1a;color:${color}">${ic(icon)}</span>
@@ -316,7 +319,7 @@ function vHome() {
     alerts += `<div class="alert glass">${ic('download')}<div class="m"><b>${lb ? 'Sudah lama belum backup' : 'Belum pernah backup'}</b>Kalau HP rusak/hilang, data ikut hilang.</div><div class="acts"><button class="btn sm primary" data-act="backupSheet">Backup</button></div></div>`;
 
   const recent = sortTx(S.tx.filter(t => t.cat !== '_init')).slice(0, 6);
-  const wal = k => `<button class="w glass" data-act="adjust" data-w="${k}" aria-label="Sesuaikan saldo ${WAL[k]}"><div class="n"><i class="dot" style="background:${WCOL[k]}"></i>${WAL[k]}</div><div class="v ${b[k] < 0 ? 'neg' : ''}">${rpS(b[k])}</div></button>`;
+  const wal = k => `<button class="w glass" data-act="adjust" data-w="${k}" aria-label="Sesuaikan saldo ${WAL[k]}"><div class="n"><i class="dot" style="background:${WCOL[k]}"></i>${WAL[k]}</div><div class="v ${b[k] < 0 ? 'neg' : ''}" style="--n:${rp(b[k]).length}">${rp(b[k])}</div></button>`;
   return `
   <div class="top"><div><small>${HARI[now.getDay()]}, ${fdate(today())}</small><h1>Uangku</h1></div>
     <div class="pill glass">Sejak gajian ${fdate(st.r.start)}</div></div>
@@ -324,10 +327,11 @@ function vHome() {
     <div class="lbl">${st.sisa < 0 ? 'Lewat dari jatah' : 'Sisa jatah sampai gajian'}</div>
     <div class="big ${st.sisa < 0 ? 'neg' : ''}">${rp(st.sisa)}</div>
     <div class="bar ${pct >= 100 ? 'over' : pct >= 80 ? 'warn' : ''}"><i style="width:${Math.min(100, pct)}%"></i></div>
-    <div class="row"><span>Terpakai ${rpS(st.spent)}</span><span>dari ${rp(st.budget)}</span></div>
+    <div class="row"><span>Terpakai ${rp(st.spent)}</span><span>dari ${rp(st.budget)}</span></div>
     <div class="perday"><span>Aman dipakai per hari<small>${dl} hari lagi ke gajian (${fdate(np)})</small></span><b>${rp(perDay)}</b></div>
-    ${st.fromTab ? `<div class="note">Termasuk ambil dari tabungan ${rp(st.fromTab)} periode ini.</div>` : ''}
-    ${st.back ? `<div class="note">Termasuk uang masuk yang menambah jatah ${rp(st.back)}.</div>` : ''}
+    ${follow() ? '<div class="note">Sama dengan uang Cash + Bank kamu sekarang.</div>' : ''}
+    ${!follow() && st.fromTab ? `<div class="note">Termasuk ambil dari tabungan ${rp(st.fromTab)} periode ini.</div>` : ''}
+    ${!follow() && st.back ? `<div class="note">Termasuk uang masuk yang menambah jatah ${rp(st.back)}.</div>` : ''}
   </section>
   <div class="wallets">${wal('cash')}${wal('bank')}${wal('tab')}</div>
   <button class="acct glass" data-act="adjust" data-w="bank"><span>${ic('bank')}</span><span class="m">Total di rekening (Bank + Tabungan)<small>Harus sama dengan saldo m-banking. Ketuk kalau beda.</small></span><b>${rp(b.bank + b.tab)}</b></button>
@@ -382,7 +386,7 @@ function vStats() {
     <div class="kpi glass"><small>Ambil tabungan</small><b>${rp(st.fromTab + st.tabSpent)}</b></div>
   </div>
   <section class="card glass"><h2>Per kategori</h2>
-    ${items.length ? `<div class="donutwrap">${donut(items, st.spent)}<div class="donutc"><small>Total</small><b>${rpS(st.spent)}</b><small>jatah ${rpS(st.budget)}</small></div></div>` : ''}
+    ${items.length ? `<div class="donutwrap">${donut(items, st.spent)}<div class="donutc"><small>Total</small><b>${rp(st.spent)}</b><small>jatah ${rp(st.budget)}</small></div></div>` : ''}
     ${rows || '<div class="empty">Belum ada pengeluaran di periode ini.</div>'}
   </section>
   ${tstats.length > 1 ? `<section class="card glass"><h2>Pengeluaran per periode</h2><div class="trend">${trend}</div></section>` : ''}
@@ -396,7 +400,7 @@ function vTab() {
     let body = '';
     if (g.target) {
       const pct = Math.min(100, Math.max(0, b.tab / g.target * 100)), rem = Math.max(0, g.target - b.tab);
-      body = `<div class="bar"><i style="width:${pct}%"></i></div><div class="row"><span>${Math.floor(pct)}% · kurang ${rp(rem)}</span><span>target ${rpS(g.target)}</span></div>`;
+      body = `<div class="bar"><i style="width:${pct}%"></i></div><div class="row"><span>${Math.floor(pct)}% · kurang ${rp(rem)}</span><span>target ${rp(g.target)}</span></div>`;
       if (g.deadline && rem > 0) {
         const [y, m] = g.deadline.split('-').map(Number), n = new Date();
         const months = (y * 12 + m) - (n.getFullYear() * 12 + n.getMonth() + 1);
@@ -412,7 +416,7 @@ function vTab() {
   return `
   <div class="top"><div><small>Tabungan</small><h1>Celengan</h1></div></div>
   <section class="hero glass"><div class="lbl">Total tabungan</div><div class="big ${b.tab < 0 ? 'neg' : ''}">${rp(b.tab)}</div>
-    <div class="row"><span>Periode ini masuk ${rpS(st.toTab)}</span><span>diambil ${rpS(st.fromTab + st.tabSpent)}</span></div>
+    <div class="row"><span>Periode ini masuk ${rp(st.toTab)}</span><span>diambil ${rp(st.fromTab + st.tabSpent)}</span></div>
     <div class="note">Fisiknya ada di rekening bank yang sama. Ingat: aplikasi cuma memisahkan angkanya.</div></section>
   <div class="btns"><button class="btn primary grow" data-act="tabMove" data-dir="in">${ic('plus')}Nabung</button><button class="btn ghost glass grow" data-act="tabMove" data-dir="out">${ic('minus')}Ambil</button></div>
   ${goal}
@@ -426,7 +430,8 @@ function vSet() {
   <div class="top"><div><small>Pengaturan</small><h1>Atur</h1></div></div>
   <div class="sec">Jatah</div>
   <div class="list glass">
-    ${li('jatahSheet', 'wallet', 'Jatah periode ini', `Mulai ${fdate(st.r.start)}`, rp(st.r.jatah))}
+    <button class="li" data-act="toggleFollow" role="switch" aria-checked="${follow()}"><span class="ic">${ic('cash')}</span><span class="m"><b>Sisa jatah ikut uang Cash + Bank</b><small>Matikan kalau mau batas belanja tetap</small></span><span class="switch ${follow() ? 'on' : ''}"></span></button>
+    ${follow() ? li('jatahSheet', 'wallet', 'Jatah tiap gajian', 'Kelebihannya masuk tabungan saat gajian', rp(st.r.jatah)) : li('jatahSheet', 'wallet', 'Jatah periode ini', `Mulai ${fdate(st.r.start)}`, rp(st.r.jatah))}
     ${li('paydaySheet', 'cal', 'Tanggal gajian', 'Untuk hitung sisa hari', S.settings.payday ? 'Tgl ' + S.settings.payday : 'Akhir bulan')}
     ${li('catSheet', 'chart', 'Kategori & jatah per kategori', 'Opsional: batasi per kategori', '', 'data-t="out"')}
     ${li('catSheet', 'briefcase', 'Kategori pemasukan', '', '', 'data-t="in"')}
@@ -506,9 +511,9 @@ function stepAmount() {
       <button class="catpick" data-act="toCat">${head}</button></div>
     ${seg}
     ${draft.t === 'out' && draft.w === 'tab' ? '<p class="hint" style="text-align:center">Dibayar langsung dari tabungan, tidak mengurangi jatah.</p>' : ''}
-    ${canJatah(draft) ? `<button class="li jsw glass" data-act="toggleJ" role="switch" aria-checked="${!!draft.j}"><span class="m"><b>Tambahkan ke jatah</b><small>Nyalakan untuk uang yang balik, misalnya pinjaman dibayar</small></span><span class="switch ${draft.j ? 'on' : ''}"></span></button>` : ''}
+    ${!follow() && canJatah(draft) ? `<button class="li jsw glass" data-act="toggleJ" role="switch" aria-checked="${!!draft.j}"><span class="m"><b>Tambahkan ke jatah</b><small>Nyalakan untuk uang yang balik, misalnya pinjaman dibayar</small></span><span class="switch ${draft.j ? 'on' : ''}"></span></button>` : ''}
     <div class="amt"><span class="rp">Rp</span><span id="amtV">${draft.amt.toLocaleString('id-ID')}</span></div>
-    <div class="chips">${fav.map(a => `<button class="chip fav" data-act="setAmt" data-a="${a}">${rpS(a)}</button>`).join('')}${base.map(a => `<button class="chip" data-act="setAmt" data-a="${a}">${rpS(a)}</button>`).join('')}</div>
+    <div class="chips">${fav.map(a => `<button class="chip fav" data-act="setAmt" data-a="${a}">${rp(a)}</button>`).join('')}${base.map(a => `<button class="chip" data-act="setAmt" data-a="${a}">${rpS(a)}</button>`).join('')}</div>
     <div class="meta"><label class="chip2">${ic('cal')}<span id="dateL">${dayLabel(draft.d)}</span><input type="date" id="dateIn" value="${draft.d}" max="${today()}" aria-label="Tanggal"></label>
       <button class="chip2" data-act="toggleNote">${ic('note')}<span>${draft.note ? 'Catatan ✓' : 'Catatan'}</span></button></div>
     <input class="field" id="noteIn" placeholder="Catatan (opsional)" maxlength="60" value="${esc(draft.note)}" style="${draft.note ? '' : 'display:none'}">
@@ -554,7 +559,7 @@ function commitTx(skipConfirm) {
   const w = warnMsg(before);
   if (w) toast(w, 'warn');
   else if (bal[rec.w] < 0) toast(`Saldo ${WAL[rec.w]} jadi minus. Cek lagi atau sesuaikan saldo.`, 'warn');
-  else toast((isNew ? 'Tersimpan' : 'Diperbarui') + (rec.j ? `. Jatah +${rp(rec.amt)}` : ''));
+  else toast((isNew ? 'Tersimpan' : 'Diperbarui') + ((follow() ? canJatah(rec) : rec.j) ? `. Jatah +${rp(rec.amt)}` : ''));
 }
 
 /* ---------- periode ---------- */
@@ -590,7 +595,7 @@ function startPeriod(start, ts) {
 function catListSheet(t) {
   openSheet(`<div class="sh-title">${t === 'out' ? 'Kategori pengeluaran' : 'Kategori pemasukan'}</div>
     <div class="sh-sub">${t === 'out' ? 'Ketuk untuk ubah nama, ikon, atau jatah per kategori. Jatah per kategori opsional: kosongkan kalau tidak perlu.' : 'Kategori Gaji dipakai untuk memulai periode baru.'}</div>
-    <div class="list glass" style="margin-top:0">${S.cats[t].map(c => `<button class="li" data-act="catEdit" data-t="${t}" data-id="${c.id}"><span class="ic" style="background:${c.color}1a;color:${c.color}">${ic(c.icon)}</span><span class="m"><b>${esc(c.name)}</b></span>${c.budget ? `<span class="val">${rpS(c.budget)}</span>` : ''}</button>`).join('')}</div>
+    <div class="list glass" style="margin-top:0">${S.cats[t].map(c => `<button class="li" data-act="catEdit" data-t="${t}" data-id="${c.id}"><span class="ic" style="background:${c.color}1a;color:${c.color}">${ic(c.icon)}</span><span class="m"><b>${esc(c.name)}</b></span>${c.budget ? `<span class="val">${rp(c.budget)}</span>` : ''}</button>`).join('')}</div>
     <div class="rowb"><button class="btn ghost grow" data-act="catEdit" data-t="${t}" data-id="">${ic('plus')}Tambah kategori</button></div>`);
 }
 let catDraft = null;
@@ -617,7 +622,7 @@ function recSheet() {
 const ADJ = {
   cash: { title: 'Cocokkan uang tunai', label: 'Uang tunai di dompet sekarang', sub: b => `Di aplikasi: <b>${rp(b.cash)}</b>. Hitung uang di dompetmu lalu isi di bawah. Selisihnya dicatat sebagai "Tidak tercatat" dan ikut dihitung ke jatah.`, cur: b => b.cash },
   bank: { title: 'Cocokkan dengan m-banking', label: 'Saldo rekening di m-banking sekarang', sub: b => `Di aplikasi: Bank ${rp(b.bank)} + Tabungan ${rp(b.tab)} = <b>${rp(b.bank + b.tab)}</b>. Isi saldo yang tertulis di m-banking. Bagian tabungan tidak berubah, selisihnya masuk ke Bank sebagai "Tidak tercatat" dan ikut dihitung ke jatah. Kalau selisihnya karena gaji, catat lewat Pemasukan → Gaji.`, cur: b => b.bank + b.tab },
-  tab: { title: 'Ubah bagian tabungan', label: 'Bagian rekening yang dianggap tabungan', sub: b => `Total rekening tetap ${rp(b.bank + b.tab)}. Di sini kamu cuma mengubah berapa bagiannya yang dihitung sebagai tabungan; sisanya jadi uang Bank. Tidak mengubah jatah.`, cur: b => b.tab },
+  tab: { title: 'Ubah bagian tabungan', label: 'Bagian rekening yang dianggap tabungan', sub: b => `Total rekening tetap ${rp(b.bank + b.tab)}. Di sini kamu cuma mengubah berapa bagiannya yang dihitung sebagai tabungan; sisanya jadi uang Bank. ${follow() ? 'Sisa jatah ikut berubah karena uang Bank berubah.' : 'Tidak mengubah jatah.'}`, cur: b => b.tab },
 };
 function adjustSheet(w) {
   const b = balances(), a = ADJ[w];
@@ -693,7 +698,7 @@ const A = {
   goalDel: () => ask('Hapus target?', 'Saldo tabungan tidak berubah.', 'Hapus', () => { S.goal = null; save(); closeSheet(); render(); }, true),
   jatahSheet: () => {
     const p = S.periods.at(-1);
-    openSheet(`<div class="sh-title">Jatah periode ini</div><div class="sh-sub">Berlaku untuk periode mulai ${fdate(p.start)}. Periode berikutnya memakai angka ini sebagai awal.</div>
+    openSheet(`<div class="sh-title">${follow() ? 'Jatah tiap gajian' : 'Jatah periode ini'}</div><div class="sh-sub">${follow() ? 'Dipakai saat gajian berikutnya: uang Cash + Bank di atas angka ini dipindah ke Tabungan. Sisa jatah sekarang tidak berubah.' : `Berlaku untuk periode mulai ${fdate(p.start)}. Periode berikutnya memakai angka ini sebagai awal.`}</div>
       ${moneyInput('jV', p.jatah)}<div class="rowb"><button class="btn primary grow" data-act="jatahSave">Simpan</button></div>`);
   },
   jatahSave: () => { const v = num($('#jV').value); if (!v) return toast('Isi jatah', 'warn'); S.periods.at(-1).jatah = v; save(); closeSheet(); render(); toast('Jatah diperbarui'); },
@@ -744,6 +749,7 @@ const A = {
     } else S.tx.push({ id: uid(), ts: Date.now(), t: diff < 0 ? 'out' : 'in', amt: Math.abs(diff), cat: '_adj', w: d.w, to: null, note: 'Penyesuaian saldo', d: today(), ...(diff > 0 ? { j: true } : {}) });
     save(); closeSheet(); render(); toast('Saldo disesuaikan');
   },
+  toggleFollow: () => { S.settings.follow = !follow(); save(); render(); },
   toggleGlass: () => { S.settings.glass = !S.settings.glass; save(); render(); },
   backupSheet: () => backupSheet(),
   doBackup: d => doBackup(d.mode),
