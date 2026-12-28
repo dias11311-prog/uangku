@@ -2,7 +2,7 @@
 /* Uangku: pencatat keuangan pribadi. Semua data tersimpan di localStorage perangkat ini. */
 
 const KEY = 'uangku_v1';
-const APP_VERSION = '1.3';
+const APP_VERSION = '1.4';
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
