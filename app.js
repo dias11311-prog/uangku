@@ -2,7 +2,7 @@
 /* Uangku: pencatat keuangan pribadi. Semua data tersimpan di localStorage perangkat ini. */
 
 const KEY = 'uangku_v1';
-const APP_VERSION = '1.5';
+const APP_VERSION = '1.6';
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -258,6 +258,8 @@ function vSetup() {
   return `<div class="setup">
   <h1>Halo! 👋</h1>
   <p class="lead">Isi sekali ini aja, habis itu tinggal pilih-pilih. Semua angka bisa diubah nanti.</p>
+  <button class="btn ghost" style="width:100%;margin-top:14px" data-act="restore">${ic('upload')}Sudah punya backup? Pulihkan</button>
+  <input type="file" id="restoreIn" accept="application/json,.json" hidden>
   <div class="card glass">
     <h2>1. Uang kamu sekarang</h2>
     <label class="fl">Uang tunai di dompet</label>${moneyInput('suCash', '', 'contoh: Rp150.000')}
