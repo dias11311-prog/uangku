@@ -115,6 +115,8 @@ body.nonav #app{padding-bottom:calc(32px + var(--safe-b))}
 .srow.sub .m{display:flex;align-items:center;gap:8px;font-weight:500;color:var(--muted)}
 .srow.sub>b{font-size:15px;font-weight:600}
 .saldo hr{border:0;border-top:1px solid var(--line);margin:4px 16px}
+.match{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 16px 6px 68px;font-size:13px;color:var(--muted)}
+.match .btn{flex:none}
 .neg{color:var(--danger)}
 
 .dot{width:9px;height:9px;border-radius:50%;display:inline-block;flex:none;background:var(--c)}

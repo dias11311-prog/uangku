@@ -2,7 +2,7 @@
 /* Uangku: pencatat keuangan pribadi. Semua data tersimpan di localStorage perangkat ini. */
 
 const KEY = 'uangku_v1';
-const APP_VERSION = '1.7';
+const APP_VERSION = '1.8';
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -372,6 +372,7 @@ function vHome() {
     <button class="srow" data-act="adjust" data-w="cash">${tile('cash', WCOL.cash)}<span class="m">Cash</span>${amt(b.cash)}</button>
     <hr>
     <button class="srow" data-act="adjust" data-w="bank" data-from="rek">${tile('bank', WCOL.bank)}<span class="m">Rekening<small>Total di m-banking</small></span>${amt(b.bank + b.tab)}</button>
+    <div class="match"><span>${matchText()}</span><button class="btn sm ghost" data-act="adjust" data-w="bank" aria-label="Cocokkan saldo dengan m-banking">Cocokkan</button></div>
     ${sub('bank')}${sub('tab')}
   </section>
   <section class="card"><h2>Terbaru <button data-act="go" data-p="stats">Lihat semua</button></h2>
@@ -379,6 +380,12 @@ function vHome() {
   </section>`;
 }
 
+function matchText() {
+  const d = S.settings.lastMatch;
+  if (!d) return 'Belum dicocokkan dengan m-banking';
+  const n = diffDays(d, today());
+  return `Dicocokkan ${n <= 0 ? 'hari ini' : n === 1 ? 'kemarin' : n + ' hari lalu'}`;
+}
 function donut(items, total) {
   const R = 52, C = 2 * Math.PI * R; let off = 0;
   const segs = items.map(it => {
@@ -787,7 +794,8 @@ const A = {
   adjSave: d => {
     const el = $('#adjV'); if (!el.value.trim()) return toast('Isi saldo sebenarnya', 'warn');
     const b = balances(), real = num(el.value), diff = real - ADJ[d.w].cur(b);
-    if (diff === 0) { closeSheet(); return toast('Sudah cocok'); }
+    if (d.w === 'bank') S.settings.lastMatch = today();
+    if (diff === 0) { save(); closeSheet(); render(); return toast('Sudah cocok'); }
     if (d.w === 'tab') {
       if (real > b.bank + b.tab) return toast('Lebih besar dari total rekening', 'warn');
       S.tx.push({ id: uid(), ts: Date.now(), t: 'move', amt: Math.abs(diff), w: diff > 0 ? 'bank' : 'tab', to: diff > 0 ? 'tab' : 'bank', cat: null, sys: 'realloc', note: '', d: today() });
