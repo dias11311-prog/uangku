@@ -2,7 +2,7 @@
 /* Uangku: pencatat keuangan pribadi. Semua data tersimpan di localStorage perangkat ini. */
 
 const KEY = 'uangku_v1';
-const APP_VERSION = '1.6';
+const APP_VERSION = '1.7';
 const $ = s => document.querySelector(s);
 const pad = n => String(n).padStart(2, '0');
 const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
@@ -94,6 +94,7 @@ const P = {
 };
 const ic = k => `<svg viewBox="0 0 24 24" aria-hidden="true">${P[k] || P.dots}</svg>`;
 const ICON_CHOICES = ['food', 'fuel', 'bus', 'wifi', 'phone', 'home', 'bolt', 'cart', 'coffee', 'sparkle', 'shirt', 'film', 'game', 'pill', 'heart', 'users', 'baby', 'paw', 'book', 'plane', 'tool', 'shield', 'ring', 'gift', 'briefcase', 'trend', 'hand', 'target', 'dots'];
+const ICON_NAMES = { food: 'Makan', fuel: 'Bensin', bus: 'Bus', wifi: 'Internet', phone: 'HP', home: 'Rumah', bolt: 'Listrik', cart: 'Belanja', coffee: 'Kopi', sparkle: 'Perawatan', shirt: 'Baju', film: 'Film', game: 'Game', pill: 'Obat', heart: 'Hati', users: 'Keluarga', baby: 'Bayi', paw: 'Hewan', book: 'Buku', plane: 'Liburan', tool: 'Servis', shield: 'Asuransi', ring: 'Cincin', gift: 'Hadiah', briefcase: 'Kerja', trend: 'Investasi', hand: 'Pemberian', target: 'Target', dots: 'Lainnya' };
 const PAL = ['#2457d6', '#e08a00', '#0f9e8f', '#7c4ddb', '#d9534f', '#0b8fd6', '#d63d8a', '#1f9d4c', '#e0642a', '#5257d6', '#5b6b82', '#9a6b12'];
 
 const OUT_CATS = [['makan', 'Makan & minum', 'food'], ['transport', 'Bensin & transport', 'fuel'], ['kuota', 'Kuota & pulsa', 'wifi'], ['kos', 'Kos / tempat tinggal', 'home'], ['listrik', 'Listrik & air', 'bolt'], ['belanja', 'Belanja kebutuhan', 'cart'], ['jajan', 'Jajan & ngopi', 'coffee'], ['rawat', 'Perawatan diri', 'sparkle'], ['hiburan', 'Hiburan', 'film'], ['sehat', 'Kesehatan', 'pill'], ['keluarga', 'Keluarga / kasih orang', 'users'], ['lain', 'Lainnya', 'dots']];
@@ -203,24 +204,47 @@ function toast(msg, kind) {
   const el = $('#toast'); el.textContent = msg; el.className = 'on ' + (kind || '');
   clearTimeout(toastT); toastT = setTimeout(() => el.className = kind || '', 2600);
 }
+// Isi di belakang formulir/dialog dimatikan supaya Tab dan pembaca layar tidak nyasar ke sana.
+function syncInert() {
+  const dlg = $('#dlg').classList.contains('on');
+  $('#app').inert = $('#nav').inert = sheetOpen || dlg;
+  $('#sheetWrap').inert = !sheetOpen || dlg;
+}
+// Tampilan digambar ulang tiap ada aksi, jadi fokus dikembalikan ke tombol yang sama.
+let opener = null;
+function refocus(ds) {
+  const dlg = $('#dlg').classList.contains('on'), root = dlg ? $('#dlg') : sheetOpen ? $('#sheet') : document;
+  const cur = document.activeElement;
+  if (cur && cur !== document.body && root.contains(cur) && !cur.closest('[inert]')) return;
+  const find = d => d && [...root.querySelectorAll('[data-act]')].find(n => !n.disabled && !n.closest('[inert]') && JSON.stringify({ ...n.dataset }) === JSON.stringify(d));
+  const el = find(ds) || (root === document ? find(opener) : dlg ? root.querySelector('button') : root);
+  if (el) el.focus({ preventScroll: true });
+}
 function openSheet(html) {
-  $('#sheet').innerHTML = '<div class="grab"></div><button class="icbtn shx" data-act="closeSheet" aria-label="Tutup">' + ic('x') + '</button>' + html;
-  $('#sheet').scrollTop = 0;
+  const el = $('#sheet');
+  el.innerHTML = '<div class="grab"></div><button class="icbtn shx" data-act="closeSheet" aria-label="Tutup">' + ic('x') + '</button>' + html;
+  el.setAttribute('aria-label', el.querySelector('.sh-title')?.textContent || 'Catat transaksi');
+  el.scrollTop = 0;
   if (!sheetOpen) { sheetOpen = true; history.pushState({ sheet: 1 }, ''); }
-  $('#sheetWrap').classList.add('on');
+  $('#sheetWrap').classList.add('on'); syncInert();
 }
 function closeSheet(fromPop) {
   if (!sheetOpen) return;
-  sheetOpen = false; $('#sheetWrap').classList.remove('on');
+  sheetOpen = false; $('#sheetWrap').classList.remove('on'); syncInert();
   if (!fromPop && history.state && history.state.sheet) history.back();
 }
-window.addEventListener('popstate', () => { if ($('#dlg').classList.contains('on')) { closeDlg(); if (sheetOpen) history.pushState({ sheet: 1 }, ''); return; } if (sheetOpen) closeSheet(true); });
+window.addEventListener('popstate', () => {
+  if ($('#dlg').classList.contains('on')) { closeDlg(); if (sheetOpen) history.pushState({ sheet: 1 }, ''); refocus(); return; }
+  if (sheetOpen) { closeSheet(true); refocus(); }
+});
 function ask(title, msg, ok, cb, danger) {
-  $('#dlg').innerHTML = `<div class="dlgbox" role="alertdialog"><h3>${title}</h3><p>${msg}</p>
+  $('#dlg').innerHTML = `<div class="dlgbox" role="alertdialog" aria-modal="true" aria-labelledby="dlgT" aria-describedby="dlgM"><h3 id="dlgT">${title}</h3><p id="dlgM">${msg}</p>
     <div class="rowb"><button class="btn ghost grow" data-act="dlgNo">Batal</button><button class="btn grow ${danger ? 'danger' : 'primary'}" data-act="dlgYes">${ok}</button></div></div>`;
-  dlgCb = cb; $('#dlg').classList.add('on');
+  dlgCb = cb; $('#dlg').classList.add('on'); syncInert();
 }
-function closeDlg() { $('#dlg').classList.remove('on'); dlgCb = null; }
+function closeDlg() { $('#dlg').classList.remove('on'); dlgCb = null; syncInert(); }
+const tile = (icon, color, cls = '') => `<span class="ic ${cls}"${color ? ` style="--c:${color}"` : ''}>${ic(icon)}</span>`;
+const dot = color => `<i class="dot" style="--c:${color}"></i>`;
 const moneyInput = (id, val, ph) => `<input class="field" id="${id}" inputmode="numeric" autocomplete="off" placeholder="${ph || 'Rp0'}" value="${val ? 'Rp' + Number(val).toLocaleString('id-ID') : ''}">`;
 
 function txRow(t) {
@@ -234,7 +258,7 @@ function txRow(t) {
     sub = WAL[t.w] + (!follow() && t.j && canJatah(t) ? ' · tambah jatah' : '') + (t.note ? ' · ' + esc(t.note) : '');
     amt = (t.t === 'out' ? '−' : '+') + rp(t.amt);
   }
-  return `<button class="tx" data-act="editTx" data-id="${t.id}"><span class="ic" style="background:${color}1a;color:${color}">${ic(icon)}</span>
+  return `<button class="tx" data-act="editTx" data-id="${t.id}">${tile(icon, color)}
     <span class="m"><b>${name}</b><small>${sub}</small></span><span class="a ${cls}">${amt}</span></button>`;
 }
 function groupedList(L, empty) {
@@ -256,30 +280,30 @@ function vSetup() {
   const d = new Date(); const lastPay = paydayIn(d.getFullYear(), d.getMonth() - 1);
   const guess = paydayIn(d.getFullYear(), d.getMonth()) <= today() ? paydayIn(d.getFullYear(), d.getMonth()) : lastPay;
   return `<div class="setup">
-  <h1>Halo! 👋</h1>
+  <h1>Halo!</h1>
   <p class="lead">Isi sekali ini aja, habis itu tinggal pilih-pilih. Semua angka bisa diubah nanti.</p>
-  <button class="btn ghost" style="width:100%;margin-top:14px" data-act="restore">${ic('upload')}Sudah punya backup? Pulihkan</button>
+  <button class="btn ghost full" data-act="restore">${ic('upload')}Sudah punya backup? Pulihkan</button>
   <input type="file" id="restoreIn" accept="application/json,.json" hidden>
-  <div class="card glass">
+  <section class="card">
     <h2>1. Uang kamu sekarang</h2>
-    <label class="fl">Uang tunai di dompet</label>${moneyInput('suCash', '', 'contoh: Rp150.000')}
-    <label class="fl">Saldo rekening bank <small>(angka yang muncul di m-banking)</small></label>${moneyInput('suRek', '', 'contoh: Rp5.000.000')}
-    <label class="fl">Dari saldo rekening itu, berapa yang kamu anggap tabungan?</label>${moneyInput('suTab', '', 'contoh: Rp3.000.000')}
+    <label class="fl" for="suCash">Uang tunai di dompet</label>${moneyInput('suCash', '', 'contoh: Rp150.000')}
+    <label class="fl" for="suRek">Saldo rekening bank <small>(angka yang muncul di m-banking)</small></label>${moneyInput('suRek', '', 'contoh: Rp5.000.000')}
+    <label class="fl" for="suTab">Dari saldo rekening itu, berapa yang kamu anggap tabungan?</label>${moneyInput('suTab', '', 'contoh: Rp3.000.000')}
     <p class="hint">Contoh: m-banking Rp5 juta, yang mau disimpan Rp3 juta → isi Rp3.000.000. Belum punya tabungan? Kosongkan.</p>
-  </div>
-  <div class="card glass">
+  </section>
+  <section class="card">
     <h2>2. Jatah (batas belanja)</h2>
-    <label class="fl">Batas belanja dari gajian ke gajian berikutnya</label>${moneyInput('suJatah', '', 'contoh: Rp2.000.000')}
+    <label class="fl" for="suJatah">Batas belanja dari gajian ke gajian berikutnya</label>${moneyInput('suJatah', '', 'contoh: Rp2.000.000')}
     <p class="hint">Uang yang boleh habis dalam sebulan, <b>bukan</b> jumlah gajimu. Setiap gajian, uang di atas batas ini otomatis pindah ke Tabungan.</p>
-    <label class="fl">Kapan gaji terakhir masuk?</label><input class="field" type="date" id="suStart" value="${guess}" max="${today()}">
+    <label class="fl" for="suStart">Kapan gaji terakhir masuk?</label><input class="field" type="date" id="suStart" value="${guess}" max="${today()}">
     <p class="hint">Contoh: gaji masuk 30 November → pilih 30/11.</p>
-    <label class="fl">Sejak gaji itu masuk, sudah habis berapa?</label>${moneyInput('suUsed', '', 'Kira-kira saja, boleh kosong')}
+    <label class="fl" for="suUsed">Sejak gaji itu masuk, sudah habis berapa?</label>${moneyInput('suUsed', '', 'Kira-kira saja, boleh kosong')}
     <p class="hint">Contoh: sudah belanja sekitar Rp1.200.000 → isi itu.<br><b>Nggak ingat?</b> Ganti tanggal di atas jadi hari ini, kosongkan kolom ini, dan isi batas belanja dengan uang yang boleh dipakai sampai gajian berikutnya.</p>
-    <label class="fl">Biasanya gajian tanggal berapa?</label>${paydaySelect('suPay')}
+    <label class="fl" for="suPay">Biasanya gajian tanggal berapa?</label>${paydaySelect('suPay')}
     <div class="sumbox" id="suSum" style="display:none"></div>
-  </div>
+  </section>
   <div class="rowb"><button class="btn primary grow" data-act="finishSetup">Mulai pakai</button></div>
-  <p class="hint" style="text-align:center;margin-top:12px">Data cuma tersimpan di HP ini. Rajin backup ya.</p>
+  <p class="hint center">Data cuma tersimpan di HP ini. Rajin backup ya.</p>
   </div>`;
 }
 function updSetupSum() {
@@ -302,48 +326,55 @@ function vHome() {
   const np = nextPayday(), dl = Math.max(1, diffDays(today(), np));
   const perDay = Math.max(0, st.sisa) / dl;
   const now = new Date();
+  // Garis "hari ini" di bar: dibandingkan dengan bagian jatah yang sudah terpakai.
+  const total = Math.max(1, diffDays(st.r.start, np)), dayNo = Math.min(total, diffDays(st.r.start, today()) + 1), mark = dayNo / total * 100;
+  const pace = pct >= 100 ? '' : pct > mark ? ', belanja lebih cepat dari seharusnya' : ', belanja masih sesuai laju';
+  const alert = (kind, icon, title, text, acts = '') => `<div class="alert ${kind}">${ic(icon)}<div class="m"><b>${title}</b>${text}</div>${acts && `<div class="acts">${acts}</div>`}</div>`;
   let alerts = '';
-  if (pct >= 100) alerts += `<div class="alert glass danger">${ic('alert')}<div class="m"><b>Jatah sudah habis</b>Kalau perlu, kamu bisa ambil dari tabungan, nanti tercatat.</div></div>`;
-  else if (pct >= 80) alerts += `<div class="alert glass">${ic('alert')}<div class="m"><b>Jatah terpakai ${Math.floor(pct)}%</b>Pelan-pelan dulu ya sampai gajian.</div></div>`;
+  if (pct >= 100) alerts += alert('danger', 'alert', 'Jatah sudah habis', 'Kalau perlu, kamu bisa ambil dari tabungan, nanti tercatat.');
+  else if (pct >= 80) alerts += alert('warn', 'alert', `Jatah terpakai ${Math.floor(pct)}%`, 'Pelan-pelan dulu ya sampai gajian.');
   for (const c of S.cats.out) if (c.budget && (st.byCat[c.id] || 0) >= c.budget * .8) {
     const p = Math.floor((st.byCat[c.id] || 0) / c.budget * 100);
-    alerts += `<div class="alert glass ${p >= 100 ? 'danger' : ''}">${ic('alert')}<div class="m"><b>${esc(c.name)}: ${p}% dari jatah</b>${rp(st.byCat[c.id])} dari ${rp(c.budget)}</div></div>`;
+    alerts += alert(p >= 100 ? 'danger' : 'warn', 'alert', `${esc(c.name)}: ${p}% dari jatah`, `${rp(st.byCat[c.id])} dari ${rp(c.budget)}`);
   }
-  for (const r of dueRecurring()) {
-    const c = catOf('out', r.cat);
-    alerts += `<div class="alert glass">${ic('repeat')}<div class="m"><b>${esc(r.name)} · ${rp(r.amt)}</b>Tagihan rutin tanggal ${r.day} · ${WAL[r.w]}</div>
-      <div class="acts"><button class="btn sm ghost" data-act="skipRec" data-key="${r.key}">Lewati</button><button class="btn sm primary" data-act="payRec" data-id="${r.id}" data-key="${r.key}">Catat</button></div></div>`;
-  }
+  for (const r of dueRecurring())
+    alerts += alert('', 'repeat', `${esc(r.name)} · ${rp(r.amt)}`, `Tagihan rutin tanggal ${r.day} · ${WAL[r.w]}`,
+      `<button class="btn sm ghost" data-act="skipRec" data-key="${r.key}">Lewati</button><button class="btn sm primary" data-act="payRec" data-id="${r.id}" data-key="${r.key}">Catat</button>`);
   if (diffDays(S.periods.at(-1).start, today()) >= 27 && today() >= paydayIn(now.getFullYear(), now.getMonth()))
-    alerts += `<div class="alert glass">${ic('briefcase')}<div class="m"><b>Sudah gajian?</b>Catat Pemasukan → Gaji, periode baru otomatis dimulai.</div></div>`;
+    alerts += alert('', 'briefcase', 'Sudah gajian?', 'Catat Pemasukan → Gaji, periode baru otomatis dimulai.');
   const lb = S.settings.lastBackup;
   if (S.tx.length > 15 && (!lb || diffDays(lb, today()) > 30))
-    alerts += `<div class="alert glass">${ic('download')}<div class="m"><b>${lb ? 'Sudah lama belum backup' : 'Belum pernah backup'}</b>Kalau HP rusak/hilang, data ikut hilang.</div><div class="acts"><button class="btn sm primary" data-act="backupSheet">Backup</button></div></div>`;
+    alerts += alert('', 'download', lb ? 'Sudah lama belum backup' : 'Belum pernah backup', 'Kalau HP rusak/hilang, data ikut hilang.', '<button class="btn sm primary" data-act="backupSheet">Backup</button>');
 
   const recent = sortTx(S.tx.filter(t => t.cat !== '_init')).slice(0, 6);
-  const wal = k => `<button class="w glass" data-act="adjust" data-w="${k}" aria-label="Sesuaikan saldo ${WAL[k]}"><div class="n"><i class="dot" style="background:${WCOL[k]}"></i>${WAL[k]}</div><div class="v ${b[k] < 0 ? 'neg' : ''}" style="--n:${rpS(b[k]).length}">${rpS(b[k])}</div></button>`;
+  const amt = n => `<b class="${n < 0 ? 'neg' : ''}">${rp(n)}</b>`;
+  const sub = k => `<button class="srow sub" data-act="adjust" data-w="${k}"><span class="m">${dot(WCOL[k])}${WAL[k]}</span>${amt(b[k])}</button>`;
   return `
-  <div class="top"><div><small>${HARI[now.getDay()]}, ${fdate(today())}</small><h1>Uangku</h1></div>
-    <div class="pill glass">Sejak gajian ${fdate(st.r.start)}</div></div>
-  <section class="hero glass">
+  <section class="hero">
+    <div class="herotop"><h1>Uangku</h1><span>${HARI[now.getDay()]}, ${fdate(today())}</span></div>
     <div class="lbl">${st.sisa < 0 ? 'Lewat dari jatah' : 'Sisa jatah sampai gajian'}</div>
-    <div class="big ${st.sisa < 0 ? 'neg' : ''}">${rp(st.sisa)}</div>
-    <div class="bar ${pct >= 100 ? 'over' : pct >= 80 ? 'warn' : ''}"><i style="width:${Math.min(100, pct)}%"></i></div>
-    <div class="row"><span>Terpakai ${rpS(st.spent)}</span><span>dari ${rp(st.budget)}</span></div>
+    <div class="big" style="--n:${rp(st.sisa).length}">${rp(st.sisa)}</div>
+    <div class="pace"><div class="bar ${pct >= 100 ? 'over' : pct >= 80 ? 'warn' : ''}"><i style="width:${Math.min(100, pct)}%"></i></div><span class="tick" style="left:${mark}%"></span></div>
+    <div class="row"><span>Terpakai <b>${rpS(st.spent)}</b></span><span>dari ${rp(st.budget)}</span></div>
+    <div class="paceline"><i></i><span>Hari ke-${dayNo} dari ${total}${pace}</span></div>
     <div class="perday"><span>Aman dipakai per hari<small>${dl} hari lagi ke gajian (${fdate(np)})</small></span><b>${rp(perDay)}</b></div>
-    ${follow() ? '<div class="note">Sama dengan uang Cash + Bank kamu sekarang.</div>' : ''}
+    ${follow() ? '<div class="note">Sisa jatah sama dengan uang Cash + Bank kamu sekarang.</div>' : ''}
     ${!follow() && st.fromTab ? `<div class="note">Termasuk ambil dari tabungan ${rp(st.fromTab)} periode ini.</div>` : ''}
     ${!follow() && st.back ? `<div class="note">Termasuk uang masuk yang menambah jatah ${rp(st.back)}.</div>` : ''}
   </section>
-  <div class="wallets">${wal('cash')}${wal('bank')}${wal('tab')}</div>
-  <button class="acct glass" data-act="adjust" data-w="bank"><span>${ic('bank')}</span><span class="m">Total di rekening (Bank + Tabungan)<small>Harus sama dengan saldo m-banking. Ketuk kalau beda.</small></span><b>${rp(b.bank + b.tab)}</b></button>
   <div class="btns">
-    <button class="btn primary grow" data-act="add" data-t="in">${ic('plus')}Pemasukan</button>
-    <button class="btn ghost glass grow" data-act="add" data-t="out">${ic('minus')}Pengeluaran</button>
-    <button class="btn ghost glass sq" data-act="add" data-t="move" aria-label="Pindah uang">${ic('swap')}</button>
+    <button class="btn ghost grow" data-act="add" data-t="in">${ic('plus')}Pemasukan</button>
+    <button class="btn primary grow" data-act="add" data-t="out">${ic('minus')}Pengeluaran</button>
+    <button class="btn ghost sq" data-act="add" data-t="move" aria-label="Pindah uang">${ic('swap')}</button>
   </div>
   ${alerts}
-  <section class="card glass"><h2>Terbaru <button data-act="go" data-p="stats">Lihat semua</button></h2>
+  <section class="card saldo" aria-label="Saldo. Ketuk untuk menyesuaikan">
+    <button class="srow" data-act="adjust" data-w="cash">${tile('cash', WCOL.cash)}<span class="m">Cash</span>${amt(b.cash)}</button>
+    <hr>
+    <button class="srow" data-act="adjust" data-w="bank" data-from="rek">${tile('bank', WCOL.bank)}<span class="m">Rekening<small>Total di m-banking</small></span>${amt(b.bank + b.tab)}</button>
+    ${sub('bank')}${sub('tab')}
+  </section>
+  <section class="card"><h2>Terbaru <button data-act="go" data-p="stats">Lihat semua</button></h2>
     ${recent.length ? recent.map(txRow).join('') : '<div class="empty">Belum ada catatan. Tekan Pengeluaran atau Pemasukan.</div>'}
   </section>`;
 }
@@ -352,10 +383,10 @@ function donut(items, total) {
   const R = 52, C = 2 * Math.PI * R; let off = 0;
   const segs = items.map(it => {
     const len = it.v / total * C;
-    const s = `<circle r="${R}" cx="64" cy="64" fill="none" stroke="${it.color}" stroke-width="16" stroke-dasharray="${Math.max(0.5, len - 1.5)} ${C}" stroke-dashoffset="${-off}"/>`;
+    const s = `<circle class="seg-a" style="--c:${it.color}" r="${R}" cx="64" cy="64" fill="none" stroke-width="16" stroke-dasharray="${Math.max(0.5, len - 1.5)} ${C}" stroke-dashoffset="${-off}"/>`;
     off += len; return s;
   }).join('');
-  return `<svg viewBox="0 0 128 128" class="donut" aria-hidden="true"><g transform="rotate(-90 64 64)"><circle r="${R}" cx="64" cy="64" fill="none" stroke="rgba(36,87,214,.08)" stroke-width="16"/>${segs}</g></svg>`;
+  return `<svg viewBox="0 0 128 128" class="donut" aria-hidden="true"><g transform="rotate(-90 64 64)"><circle class="track" r="${R}" cx="64" cy="64" fill="none" stroke-width="16"/>${segs}</g></svg>`;
 }
 function vStats() {
   if (statsIdx === null || statsIdx > curIdx()) statsIdx = curIdx();
@@ -365,8 +396,8 @@ function vStats() {
   const rows = items.concat(budgeted).map(it => {
     const bud = catOf('out', it.id).budget;
     const p = bud ? it.v / bud * 100 : (st.spent ? it.v / st.spent * 100 : 0);
-    return `<div class="crow"><div class="t"><i class="dot" style="background:${it.color}"></i><span>${esc(it.name)}</span><b>${rp(it.v)}</b></div>
-      <div class="bar ${bud && p >= 100 ? 'over' : bud && p >= 80 ? 'warn' : ''}"><i style="width:${Math.min(100, p)}%;${bud ? '' : 'background:' + it.color + ';box-shadow:none'}"></i></div>
+    return `<div class="crow"><div class="t">${dot(it.color)}<span>${esc(it.name)}</span><b>${rp(it.v)}</b></div>
+      <div class="bar ${bud && p >= 100 ? 'over' : bud && p >= 80 ? 'warn' : ''}"><i style="width:${Math.min(100, p)}%${bud ? '' : ';--c:' + it.color}"></i></div>
       <div class="sub">${bud ? `${Math.round(p)}% dari jatah ${rp(bud)}` : `${Math.round(p)}% dari total pengeluaran`}</div></div>`;
   }).join('');
   const first = Math.max(0, curIdx() - 5);
@@ -377,22 +408,22 @@ function vStats() {
     <span class="tv">${rpS(s.spent).replace('Rp', '')}</span><span class="tb ${s.spent > s.budget ? 'over' : ''}" style="height:${s.spent / maxV * 100}%"></span><small>${fdate(s.r.start).replace(/ \d{4}$/, '')}</small></button>`).join('');
   const nonInit = st.L.filter(t => t.cat !== '_init');
   return `
-  <div class="top"><div><small>Ringkasan</small><h1>Ke mana uangku?</h1></div></div>
-  <div class="persel glass"><button class="icbtn" data-act="statsPrev" ${statsIdx <= 0 ? 'disabled' : ''} aria-label="Periode sebelumnya">${ic('back')}</button>
+  <div class="top"><h1>Ke mana uangku?</h1></div>
+  <div class="persel"><button class="icbtn" data-act="statsPrev" ${statsIdx <= 0 ? 'disabled' : ''} aria-label="Periode sebelumnya">${ic('back')}</button>
     <b>${fdate(r.start)} – ${r.end ? fdate(r.end) : 'sekarang'}</b>
     <button class="icbtn" data-act="statsNext" ${statsIdx >= curIdx() ? 'disabled' : ''} aria-label="Periode berikutnya">${ic('next')}</button></div>
-  <div class="kpis">
-    <div class="kpi glass"><small>Pengeluaran</small><b>${rp(st.spent)}</b></div>
-    <div class="kpi glass"><small>Pemasukan</small><b style="color:var(--ok)">${rp(st.income)}</b></div>
-    <div class="kpi glass"><small>Masuk tabungan</small><b>${rp(st.toTab)}</b></div>
-    <div class="kpi glass"><small>Ambil tabungan</small><b>${rp(st.fromTab + st.tabSpent)}</b></div>
-  </div>
-  <section class="card glass"><h2>Per kategori</h2>
+  <section class="card flow" aria-label="Uang keluar dan masuk">
+    <div><small>Pengeluaran</small><b>${rp(st.spent)}</b></div>
+    <div><small>Pemasukan</small><b class="in">${rp(st.income)}</b></div>
+    <div class="s"><small>Masuk tabungan</small><b>${rp(st.toTab)}</b></div>
+    <div class="s"><small>Ambil tabungan</small><b>${rp(st.fromTab + st.tabSpent)}</b></div>
+  </section>
+  <section class="card"><h2>Per kategori</h2>
     ${items.length ? `<div class="donutwrap">${donut(items, st.spent)}<div class="donutc"><small>Total</small><b>${rpS(st.spent)}</b><small>jatah ${rpS(st.budget)}</small></div></div>` : ''}
     ${rows || '<div class="empty">Belum ada pengeluaran di periode ini.</div>'}
   </section>
-  ${tstats.length > 1 ? `<section class="card glass"><h2>Pengeluaran per periode</h2><div class="trend">${trend}</div></section>` : ''}
-  <section class="card glass"><h2>Riwayat</h2>${groupedList(nonInit, 'Belum ada catatan di periode ini.')}</section>`;
+  ${tstats.length > 1 ? `<section class="card"><h2>Pengeluaran per periode</h2><div class="trend">${trend}</div></section>` : ''}
+  <section class="card"><h2>Riwayat</h2>${groupedList(nonInit, 'Belum ada catatan di periode ini.')}</section>`;
 }
 
 function vTab() {
@@ -408,31 +439,34 @@ function vTab() {
         const months = (y * 12 + m) - (n.getFullYear() * 12 + n.getMonth() + 1);
         body += months > 0 ? `<div class="perday"><span>Perlu nabung per bulan<small>sampai ${BLN_L[m - 1]} ${y} (${months} bulan)</small></span><b>${rp(rem / months)}</b></div>`
           : `<div class="note">Tenggat ${BLN_L[m - 1]} ${y} sudah lewat. Ubah tenggatnya kalau perlu.</div>`;
-      } else if (rem <= 0) body += `<div class="note" style="color:var(--ok)">Target tercapai! 🎉</div>`;
+      } else if (rem <= 0) body += `<div class="note done">Target tercapai!</div>`;
     } else body = `<div class="note">Belum ada nominal target. Isi kalau sudah tahu perkiraan biayanya.</div>`;
-    goal = `<section class="card glass goal"><h2>Target tabungan <button data-act="goalSheet">Ubah</button></h2>
+    goal = `<section class="card"><h2>Target tabungan <button data-act="goalSheet">Ubah</button></h2>
       <div class="gt">${esc(g.name)}</div>${body}</section>`;
-  } else goal = `<section class="card glass"><h2>Target tabungan</h2><div class="empty">Belum ada target.</div><button class="btn ghost grow" style="width:100%" data-act="goalSheet">${ic('target')}Buat target</button></section>`;
+  } else goal = `<section class="card"><h2>Target tabungan</h2><div class="empty">Belum ada target.</div><button class="btn ghost full" data-act="goalSheet">${ic('target')}Buat target</button></section>`;
   const st = pstats(curIdx());
   const L = S.tx.filter(t => t.w === 'tab' || t.to === 'tab');
   return `
-  <div class="top"><div><small>Tabungan</small><h1>Celengan</h1></div></div>
-  <section class="hero glass"><div class="lbl">Total tabungan</div><div class="big ${b.tab < 0 ? 'neg' : ''}">${rp(b.tab)}</div>
+  <div class="top"><h1>Celengan</h1></div>
+  <section class="card total"><div class="lbl">Total tabungan</div><div class="big ${b.tab < 0 ? 'neg' : ''}" style="--n:${rp(b.tab).length}">${rp(b.tab)}</div>
     <div class="row"><span>Periode ini masuk ${rpS(st.toTab)}</span><span>diambil ${rpS(st.fromTab + st.tabSpent)}</span></div>
     <div class="note">Fisiknya ada di rekening bank yang sama. Ingat: aplikasi cuma memisahkan angkanya.</div></section>
-  <div class="btns"><button class="btn primary grow" data-act="tabMove" data-dir="in">${ic('plus')}Nabung</button><button class="btn ghost glass grow" data-act="tabMove" data-dir="out">${ic('minus')}Ambil</button></div>
+  <div class="btns"><button class="btn primary grow" data-act="tabMove" data-dir="in">${ic('plus')}Nabung</button><button class="btn ghost grow" data-act="tabMove" data-dir="out">${ic('minus')}Ambil</button></div>
   ${goal}
-  <section class="card glass"><h2>Riwayat tabungan</h2>${groupedList(L.filter(t => t.cat !== '_init'), 'Belum ada.')}</section>`;
+  <section class="card"><h2>Riwayat tabungan</h2>${groupedList(L.filter(t => t.cat !== '_init'), 'Belum ada.')}</section>`;
 }
 
 function vSet() {
   const st = pstats(curIdx());
-  const li = (act, icon, title, sub, val, extra = '') => `<button class="li" data-act="${act}" ${extra}><span class="ic">${ic(icon)}</span><span class="m"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${val ? `<span class="val">${val}</span>` : ''}</button>`;
+  const li = (act, icon, title, sub, val, extra = '') => `<button class="li" data-act="${act}" ${extra}>${tile(icon)}<span class="m"><b>${title}</b>${sub ? `<small>${sub}</small>` : ''}</span>${val ? `<span class="val">${val}</span>` : ''}</button>`;
+  const sw = (act, icon, title, sub, on) => `<button class="li" data-act="${act}" role="switch" aria-checked="${on}">${tile(icon)}<span class="m"><b>${title}</b><small>${sub}</small></span><span class="switch ${on ? 'on' : ''}"></span></button>`;
+  const theme = S.settings.theme || 'auto';
+  const th = (k, l) => `<button class="${theme === k ? 'on' : ''}" data-act="setTheme" data-k="${k}" aria-pressed="${theme === k}">${l}</button>`;
   return `
-  <div class="top"><div><small>Pengaturan</small><h1>Atur</h1></div></div>
-  <div class="sec">Jatah</div>
-  <div class="list glass">
-    <button class="li" data-act="toggleFollow" role="switch" aria-checked="${follow()}"><span class="ic">${ic('cash')}</span><span class="m"><b>Sisa jatah ikut uang Cash + Bank</b><small>Matikan kalau mau batas belanja tetap</small></span><span class="switch ${follow() ? 'on' : ''}"></span></button>
+  <div class="top"><h1>Atur</h1></div>
+  <h2 class="sec" style="margin-top:0">Jatah</h2>
+  <div class="list">
+    ${sw('toggleFollow', 'cash', 'Sisa jatah ikut uang Cash + Bank', 'Matikan kalau mau batas belanja tetap', follow())}
     ${follow() ? li('jatahSheet', 'wallet', 'Jatah tiap gajian', 'Kelebihannya masuk tabungan saat gajian', rp(st.r.jatah)) : li('jatahSheet', 'wallet', 'Jatah periode ini', `Mulai ${fdate(st.r.start)}`, rp(st.r.jatah))}
     ${li('paydaySheet', 'cal', 'Tanggal gajian', 'Untuk hitung sisa hari', S.settings.payday ? 'Tgl ' + S.settings.payday : 'Akhir bulan')}
     ${li('catSheet', 'chart', 'Kategori & jatah per kategori', 'Opsional: batasi per kategori', '', 'data-t="out"')}
@@ -441,32 +475,41 @@ function vSet() {
     ${li('newPeriod', 'trend', 'Mulai periode baru sekarang', 'Biasanya otomatis saat catat Gaji')}
     ${S.periods.length > 1 ? li('undoPeriod', 'back', 'Batalkan periode terakhir', `Kalau salah mulai periode (${fdate(st.r.start)})`) : ''}
   </div>
-  <div class="sec">Saldo</div>
-  <div class="list glass">
+  <h2 class="sec">Tampilan</h2>
+  <div class="list">
+    <div class="li col"><span class="m"><b>Mode warna</b><small>Otomatis mengikuti pengaturan HP</small></span><div class="themes" role="group" aria-label="Mode warna">${th('auto', 'Otomatis')}${th('light', 'Terang')}${th('dark', 'Gelap')}</div></div>
+    ${sw('toggleGlass', 'phone', 'Efek kaca di menu bawah', 'Matikan kalau HP terasa lambat', !!S.settings.glass)}
+  </div>
+  <h2 class="sec">Saldo</h2>
+  <div class="list">
     ${li('adjust', 'cash', 'Sesuaikan saldo Cash', 'Kalau beda dengan uang asli', '', 'data-w="cash"')}
     ${li('adjust', 'bank', 'Sesuaikan saldo Bank', '', '', 'data-w="bank"')}
     ${li('adjust', 'piggy', 'Sesuaikan saldo Tabungan', '', '', 'data-w="tab"')}
   </div>
-  <div class="sec">Tampilan</div>
-  <div class="list glass">
-    <button class="li" data-act="toggleGlass" role="switch" aria-checked="${S.settings.glass}"><span class="ic">${ic('sparkle')}</span><span class="m"><b>Efek kaca</b><small>Matikan kalau HP terasa lambat</small></span><span class="switch ${S.settings.glass ? 'on' : ''}"></span></button>
-  </div>
-  <div class="sec">Data</div>
-  <div class="list glass">
+  <h2 class="sec">Data</h2>
+  <div class="list">
     ${li('backupSheet', 'download', 'Backup data', S.settings.lastBackup ? 'Terakhir ' + fdate(S.settings.lastBackup, true) : 'Belum pernah')}
     ${li('restore', 'upload', 'Pulihkan dari file backup', 'Untuk pindah HP')}
-    <button class="li red" data-act="reset"><span class="ic" style="color:var(--danger);background:#c42f2f14">${ic('trash')}</span><span class="m"><b>Hapus semua data</b></span></button>
+    <button class="li red" data-act="reset">${tile('trash')}<span class="m"><b>Hapus semua data</b></span></button>
   </div>
-  <p class="hint" style="text-align:center;margin-top:16px">Uangku versi ${APP_VERSION} · data tersimpan hanya di perangkat ini</p>
+  <p class="hint center" style="margin-top:20px">Uangku versi ${APP_VERSION} · data tersimpan hanya di perangkat ini</p>
   <input type="file" id="restoreIn" accept="application/json,.json" hidden>`;
 }
 
 function renderNav() {
-  const b = (p, icon, label) => `<button class="navb ${page === p ? 'on' : ''}" data-act="go" data-p="${p}" aria-label="${label}" ${page === p ? 'aria-current="page"' : ''}>${ic(icon)}<span>${label}</span></button>`;
+  const b = (p, icon, label) => `<button class="navb ${page === p ? 'on' : ''}" data-act="go" data-p="${p}" ${page === p ? 'aria-current="page"' : ''}>${ic(icon)}<span>${label}</span></button>`;
   $('#nav').innerHTML = b('home', 'home', 'Beranda') + b('stats', 'chart', 'Ringkasan') +
-    `<button class="navb add" data-act="add" data-t="out" aria-label="Catat pengeluaran">${ic('plus')}</button>` + b('tab', 'piggy', 'Tabungan') + b('set', 'gear', 'Atur');
+    `<button class="navb add" data-act="add" data-t="out" data-from="nav" aria-label="Catat pengeluaran">${ic('plus')}</button>` + b('tab', 'piggy', 'Tabungan') + b('set', 'gear', 'Atur');
 }
+const sysDark = matchMedia('(prefers-color-scheme: dark)');
+function applyTheme() {
+  const t = S.settings.theme || 'auto', dark = t === 'dark' || (t === 'auto' && sysDark.matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  $('meta[name=theme-color]').content = dark ? '#1c429f' : '#1f4fc4';
+}
+sysDark.addEventListener('change', applyTheme);
 function render() {
+  applyTheme();
   document.body.classList.toggle('noglass', !S.settings.glass);
   document.body.classList.toggle('nonav', !S.setup);
   $('#app').innerHTML = !S.setup ? vSetup() : page === 'stats' ? vStats() : page === 'tab' ? vTab() : page === 'set' ? vSet() : vHome();
@@ -480,14 +523,14 @@ function openAdd(t, edit) {
   edit ? stepAmount() : stepCat();
 }
 function stepCat() {
-  const tab = (t, l) => `<button class="${draft.t === t ? 'on' : ''}" data-act="setType" data-t="${t}">${l}</button>`;
+  const tab = (t, l) => `<button class="${draft.t === t ? 'on' : ''}" data-act="setType" data-t="${t}" aria-pressed="${draft.t === t}">${l}</button>`;
   let body;
   if (draft.t === 'move') {
-    body = `<div class="movegrid">${MOVES.map((m, i) => `<button class="cat" data-act="pickMove" data-i="${i}"><span class="ic" style="background:${WCOL[m.to]}1f;color:${WCOL[m.to]}">${ic(m.ico)}</span><span>${m.name}<small>${WAL[m.w]} → ${WAL[m.to]}</small></span></button>`).join('')}</div>`;
+    body = `<div class="movegrid">${MOVES.map((m, i) => `<button class="cat" data-act="pickMove" data-i="${i}">${tile(m.ico, WCOL[m.to])}<span>${m.name}<small>${WAL[m.w]} → ${WAL[m.to]}</small></span></button>`).join('')}</div>`;
   } else {
-    body = `<div class="catgrid">${S.cats[draft.t].map(c => `<button class="cat" data-act="pickCat" data-id="${c.id}"><span class="ic" style="background:${c.color}1a;color:${c.color}">${ic(c.icon)}</span>${esc(c.name)}</button>`).join('')}</div>`;
+    body = `<div class="catgrid">${S.cats[draft.t].map(c => `<button class="cat" data-act="pickCat" data-id="${c.id}">${tile(c.icon, c.color)}${esc(c.name)}</button>`).join('')}</div>`;
   }
-  openSheet(`<div class="tabs" role="tablist">${tab('out', 'Pengeluaran')}${tab('in', 'Pemasukan')}${tab('move', 'Pindah')}</div>${body}`);
+  openSheet(`<div class="tabs" role="group" aria-label="Jenis catatan">${tab('out', 'Pengeluaran')}${tab('in', 'Pemasukan')}${tab('move', 'Pindah')}</div>${body}`);
 }
 function quickAmounts() {
   const base = draft.t === 'out' ? [10000, 20000, 50000, 100000] : draft.t === 'in' ? [50000, 100000, 500000, 1000000] : [50000, 100000, 200000, 500000];
@@ -500,27 +543,27 @@ function stepAmount() {
   let head;
   if (draft.t === 'move') {
     const m = MOVES.find(m => m.w === draft.w && m.to === draft.to) || { name: 'Pindah uang', ico: 'swap' };
-    head = `<span class="ic">${ic(m.ico)}</span><b>${m.name} · ${WAL[draft.w]} → ${WAL[draft.to]}</b>`;
+    head = `${tile(m.ico)}<b>${m.name} · ${WAL[draft.w]} → ${WAL[draft.to]}</b>`;
   } else {
     const c = catOf(draft.t, draft.cat);
-    head = `<span class="ic" style="background:${c.color}1a;color:${c.color}">${ic(c.icon)}</span><b>${esc(c.name)}</b>`;
+    head = `${tile(c.icon, c.color)}<b>${esc(c.name)}</b>`;
   }
   const { fav, base } = quickAmounts();
-  const seg = draft.t === 'move' ? '' : `<div class="seg" role="radiogroup">${['cash', 'bank', 'tab'].map(w => `<button class="${draft.w === w ? 'on' : ''}" data-act="setW" data-w="${w}" role="radio" aria-checked="${draft.w === w}"><i class="dot" style="background:${WCOL[w]}"></i>${WAL[w]}</button>`).join('')}</div>`;
+  const seg = draft.t === 'move' ? '' : `<div class="seg" role="group" aria-label="Dompet">${['cash', 'bank', 'tab'].map(w => `<button class="${draft.w === w ? 'on' : ''}" data-act="setW" data-w="${w}" aria-pressed="${draft.w === w}">${dot(WCOL[w])}${WAL[w]}</button>`).join('')}</div>`;
   const keys = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '000', '0', 'del'].map(k => `<button class="key ${k === 'del' || k === '000' ? 'fn' : ''}" data-act="key" data-k="${k}" aria-label="${k === 'del' ? 'Hapus angka' : k}">${k === 'del' ? ic('back') : k}</button>`).join('');
   openSheet(`
-    <div class="sh-head"><button class="icbtn" data-act="${draft.id ? 'closeSheet' : 'toCat'}" aria-label="Kembali">${ic(draft.id ? 'x' : 'back')}</button>
-      <button class="catpick" data-act="toCat">${head}</button></div>
+    <div class="sh-head">${draft.id ? '' : `<button class="icbtn" data-act="toCat" aria-label="Kembali ke kategori">${ic('back')}</button>`}
+      <button class="catpick" data-act="toCat" data-from="head">${head}</button></div>
     ${seg}
-    ${draft.t === 'out' && draft.w === 'tab' ? '<p class="hint" style="text-align:center">Dibayar langsung dari tabungan, tidak mengurangi jatah.</p>' : ''}
-    ${!follow() && canJatah(draft) ? `<button class="li jsw glass" data-act="toggleJ" role="switch" aria-checked="${!!draft.j}"><span class="m"><b>Tambahkan ke jatah</b><small>Nyalakan untuk uang yang balik, misalnya pinjaman dibayar</small></span><span class="switch ${draft.j ? 'on' : ''}"></span></button>` : ''}
-    <div class="amt"><span class="rp">Rp</span><span id="amtV">${draft.amt.toLocaleString('id-ID')}</span></div>
+    ${draft.t === 'out' && draft.w === 'tab' ? '<p class="hint center">Dibayar langsung dari tabungan, tidak mengurangi jatah.</p>' : ''}
+    ${!follow() && canJatah(draft) ? `<button class="li jsw" data-act="toggleJ" role="switch" aria-checked="${!!draft.j}"><span class="m"><b>Tambahkan ke jatah</b><small>Nyalakan untuk uang yang balik, misalnya pinjaman dibayar</small></span><span class="switch ${draft.j ? 'on' : ''}"></span></button>` : ''}
+    <div class="amt"><span class="rp">Rp</span><span id="amtV" aria-live="polite">${draft.amt.toLocaleString('id-ID')}</span></div>
     <div class="chips">${fav.map(a => `<button class="chip fav" data-act="setAmt" data-a="${a}">${rpS(a)}</button>`).join('')}${base.map(a => `<button class="chip" data-act="setAmt" data-a="${a}">${rpS(a)}</button>`).join('')}</div>
     <div class="meta"><label class="chip2">${ic('cal')}<span id="dateL">${dayLabel(draft.d)}</span><input type="date" id="dateIn" value="${draft.d}" max="${today()}" aria-label="Tanggal"></label>
       <button class="chip2" data-act="toggleNote">${ic('note')}<span>${draft.note ? 'Catatan ✓' : 'Catatan'}</span></button></div>
-    <input class="field" id="noteIn" placeholder="Catatan (opsional)" maxlength="60" value="${esc(draft.note)}" style="${draft.note ? '' : 'display:none'}">
+    <input class="field" id="noteIn" aria-label="Catatan" placeholder="Catatan (opsional)" maxlength="60" value="${esc(draft.note)}" style="${draft.note ? '' : 'display:none'}">
     <div class="keypad">${keys}</div>
-    <div class="rowb" style="margin-top:0">${draft.id ? `<button class="btn ghost sq" data-act="delTx" aria-label="Hapus catatan" style="color:var(--danger)">${ic('trash')}</button>` : ''}
+    <div class="rowb" style="margin-top:0">${draft.id ? `<button class="btn ghost sq del" data-act="delTx" aria-label="Hapus catatan">${ic('trash')}</button>` : ''}
       <button class="btn primary grow" id="saveBtn" data-act="saveTx" ${draft.amt ? '' : 'disabled'}>Simpan</button></div>`);
 }
 function updAmt() { $('#amtV').textContent = draft.amt.toLocaleString('id-ID'); $('#saveBtn').disabled = !draft.amt; }
@@ -570,7 +613,7 @@ function periodSheet(start, fromGaji, ts) {
   openSheet(`
     <div class="sh-title">${fromGaji ? 'Gaji masuk! Mulai periode baru?' : 'Mulai periode baru'}</div>
     <div class="sh-sub">Periode lalu (${fdate(st.r.start)} – ${fdate(start)}): terpakai ${rp(st.spent)}, ${st.sisa >= 0 ? 'sisa jatah ' + rp(st.sisa) : 'lewat ' + rp(-st.sisa)}.</div>
-    <label class="fl">Jatah untuk periode baru</label>${moneyInput('pJatah', last.jatah)}
+    <label class="fl" for="pJatah">Jatah untuk periode baru</label>${moneyInput('pJatah', last.jatah)}
     <div class="sumbox" id="pSum"></div>
     <label class="check"><input type="checkbox" id="pSweep" checked> Pindahkan kelebihan ke Tabungan</label>
     <div class="rowb"><button class="btn ghost grow" data-act="closeSheet">Nanti saja</button><button class="btn primary grow" data-act="startPeriod" data-d="${start}" data-ts="${ts || Date.now()}">Mulai</button></div>`);
@@ -597,28 +640,28 @@ function startPeriod(start, ts) {
 function catListSheet(t) {
   openSheet(`<div class="sh-title">${t === 'out' ? 'Kategori pengeluaran' : 'Kategori pemasukan'}</div>
     <div class="sh-sub">${t === 'out' ? 'Ketuk untuk ubah nama, ikon, atau jatah per kategori. Jatah per kategori opsional: kosongkan kalau tidak perlu.' : 'Kategori Gaji dipakai untuk memulai periode baru.'}</div>
-    <div class="list glass" style="margin-top:0">${S.cats[t].map(c => `<button class="li" data-act="catEdit" data-t="${t}" data-id="${c.id}"><span class="ic" style="background:${c.color}1a;color:${c.color}">${ic(c.icon)}</span><span class="m"><b>${esc(c.name)}</b></span>${c.budget ? `<span class="val">${rpS(c.budget)}</span>` : ''}</button>`).join('')}</div>
+    <div class="list">${S.cats[t].map(c => `<button class="li" data-act="catEdit" data-t="${t}" data-id="${c.id}">${tile(c.icon, c.color)}<span class="m"><b>${esc(c.name)}</b></span>${c.budget ? `<span class="val">${rpS(c.budget)}</span>` : ''}</button>`).join('')}</div>
     <div class="rowb"><button class="btn ghost grow" data-act="catEdit" data-t="${t}" data-id="">${ic('plus')}Tambah kategori</button></div>`);
 }
 let catDraft = null;
 function catEditSheet(t, id) {
   const c = id ? S.cats[t].find(c => c.id === id) : { id: '', name: '', icon: 'dots', color: PAL[S.cats[t].length % PAL.length], budget: null };
   catDraft = { t, ...c };
-  openSheet(`<div class="sh-head"><button class="icbtn" data-act="catSheet" data-t="${t}" aria-label="Kembali">${ic('back')}</button><div class="sh-title" style="margin:0">${id ? 'Ubah kategori' : 'Kategori baru'}</div></div>
-    <label class="fl">Nama</label><input class="field" id="cName" maxlength="28" value="${esc(c.name)}" placeholder="contoh: Seserahan">
-    <label class="fl">Ikon</label><div class="catgrid" id="cIcons" style="grid-template-columns:repeat(6,1fr)">${ICON_CHOICES.map(k => `<button class="cat" style="min-height:0;padding:8px" data-act="cIcon" data-k="${k}" aria-label="${k}"><span class="ic" style="width:36px;height:36px;${k === c.icon ? `background:${c.color};color:#fff` : `background:${c.color}1a;color:${c.color}`}">${ic(k)}</span></button>`).join('')}</div>
-    ${t === 'out' ? `<label class="fl">Jatah per periode <small>(opsional)</small></label>${moneyInput('cBudget', c.budget, 'Kosongkan = tanpa batas')}` : ''}
-    <div class="rowb">${id && id !== 'gaji' ? `<button class="btn ghost sq" data-act="catDel" style="color:var(--danger)" aria-label="Hapus kategori">${ic('trash')}</button>` : ''}<button class="btn primary grow" data-act="catSave">Simpan</button></div>`);
+  openSheet(`<div class="sh-head"><button class="icbtn" data-act="catSheet" data-t="${t}" aria-label="Kembali">${ic('back')}</button><div class="sh-title">${id ? 'Ubah kategori' : 'Kategori baru'}</div></div>
+    <label class="fl" for="cName">Nama</label><input class="field" id="cName" maxlength="28" value="${esc(c.name)}" placeholder="contoh: Seserahan">
+    <div class="fl" id="cIconL">Ikon</div><div class="catgrid icons" id="cIcons" role="group" aria-labelledby="cIconL">${ICON_CHOICES.map(k => `<button class="cat" data-act="cIcon" data-k="${k}" aria-label="${ICON_NAMES[k]}" aria-pressed="${k === c.icon}">${tile(k, c.color, k === c.icon ? 'sel' : '')}</button>`).join('')}</div>
+    ${t === 'out' ? `<label class="fl" for="cBudget">Jatah per periode <small>(opsional)</small></label>${moneyInput('cBudget', c.budget, 'Kosongkan = tanpa batas')}` : ''}
+    <div class="rowb">${id && id !== 'gaji' ? `<button class="btn ghost sq del" data-act="catDel" aria-label="Hapus kategori">${ic('trash')}</button>` : ''}<button class="btn primary grow" data-act="catSave">Simpan</button></div>`);
 }
 function recSheet() {
   openSheet(`<div class="sh-title">Tagihan rutin</div><div class="sh-sub">Muncul di Beranda saat tanggalnya tiba. Tinggal ketuk Catat.</div>
-    ${S.recurring.length ? `<div class="list glass" style="margin-top:0">${S.recurring.map(r => { const c = catOf('out', r.cat); return `<div class="li"><span class="ic" style="background:${c.color}1a;color:${c.color}">${ic(c.icon)}</span><span class="m"><b>${esc(r.name)}</b><small>Tgl ${r.day} · ${WAL[r.w]} · ${rp(r.amt)}</small></span><button class="icbtn" data-act="recDel" data-id="${r.id}" aria-label="Hapus">${ic('trash')}</button></div>`; }).join('')}</div>` : '<div class="empty">Belum ada.</div>'}
-    <div class="sec" style="margin-top:18px">Tambah baru</div>
-    <label class="fl">Nama</label><input class="field" id="rName" maxlength="28" placeholder="contoh: Bayar kos">
-    <label class="fl">Kategori</label><select class="field" id="rCat">${S.cats.out.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
-    <label class="fl">Nominal</label>${moneyInput('rAmt')}
-    <div style="display:flex;gap:8px"><div style="flex:1"><label class="fl">Tanggal</label><select class="field" id="rDay">${Array.from({ length: 31 }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></div>
-    <div style="flex:1"><label class="fl">Dari</label><select class="field" id="rW"><option value="bank">Bank</option><option value="cash">Cash</option></select></div></div>
+    ${S.recurring.length ? `<div class="list">${S.recurring.map(r => { const c = catOf('out', r.cat); return `<div class="li">${tile(c.icon, c.color)}<span class="m"><b>${esc(r.name)}</b><small>Tgl ${r.day} · ${WAL[r.w]} · ${rp(r.amt)}</small></span><button class="icbtn" data-act="recDel" data-id="${r.id}" aria-label="Hapus ${esc(r.name)}">${ic('trash')}</button></div>`; }).join('')}</div>` : '<div class="empty">Belum ada.</div>'}
+    <h2 class="sec">Tambah baru</h2>
+    <label class="fl" for="rName">Nama</label><input class="field" id="rName" maxlength="28" placeholder="contoh: Bayar kos">
+    <label class="fl" for="rCat">Kategori</label><select class="field" id="rCat">${S.cats.out.map(c => `<option value="${c.id}">${esc(c.name)}</option>`).join('')}</select>
+    <label class="fl" for="rAmt">Nominal</label>${moneyInput('rAmt')}
+    <div class="two"><div><label class="fl" for="rDay">Tanggal</label><select class="field" id="rDay">${Array.from({ length: 31 }, (_, i) => `<option>${i + 1}</option>`).join('')}</select></div>
+    <div><label class="fl" for="rW">Dari</label><select class="field" id="rW"><option value="bank">Bank</option><option value="cash">Cash</option></select></div></div>
     <div class="rowb"><button class="btn primary grow" data-act="recAdd">Tambah</button></div>`);
 }
 const ADJ = {
@@ -630,15 +673,15 @@ function adjustSheet(w) {
   const b = balances(), a = ADJ[w];
   openSheet(`<div class="sh-title">${a.title}</div>
     <div class="sh-sub">${a.sub(b)}</div>
-    <label class="fl">${a.label}</label>${moneyInput('adjV', '', rp(a.cur(b)))}
+    <label class="fl" for="adjV">${a.label}</label>${moneyInput('adjV', '', rp(a.cur(b)))}
     <div class="sumbox" id="adjSum" style="display:none"></div>
     <div class="rowb"><button class="btn ghost grow" data-act="closeSheet">Batal</button><button class="btn primary grow" data-act="adjSave" data-w="${w}">Simpan</button></div>`);
 }
 function backupSheet() {
   const canShare = !!(navigator.canShare && navigator.canShare({ files: [new File(['x'], 'x.json', { type: 'application/json' })] }));
   openSheet(`<div class="sh-title">Backup data</div><div class="sh-sub">File backup berisi semua catatanmu. Simpan di Google Drive / WhatsApp ke diri sendiri, jangan cuma di HP ini.</div>
-    ${canShare ? `<button class="btn primary grow" style="width:100%" data-act="doBackup" data-mode="share">${ic('share')}Kirim ke Drive / WhatsApp / lainnya</button><div style="height:8px"></div>` : ''}
-    <button class="btn ${canShare ? 'ghost' : 'primary'} grow" style="width:100%" data-act="doBackup" data-mode="file">${ic('download')}Simpan file ke HP</button>`);
+    ${canShare ? `<button class="btn primary full" data-act="doBackup" data-mode="share">${ic('share')}Kirim ke Drive / WhatsApp / lainnya</button><div style="height:8px"></div>` : ''}
+    <button class="btn ${canShare ? 'ghost' : 'primary'} full" data-act="doBackup" data-mode="file">${ic('download')}Simpan file ke HP</button>`);
 }
 async function doBackup(mode) {
   const name = `uangku-backup-${today()}.json`;
@@ -652,10 +695,10 @@ async function doBackup(mode) {
 function goalSheet() {
   const g = S.goal || { name: '', target: null, deadline: null };
   openSheet(`<div class="sh-title">Target tabungan</div><div class="sh-sub">Nominal dan tenggat boleh dikosongkan dulu.</div>
-    <label class="fl">Nama target</label><input class="field" id="gName" maxlength="30" value="${esc(g.name)}" placeholder="contoh: Lamaran">
-    <label class="fl">Nominal target <small>(opsional)</small></label>${moneyInput('gTarget', g.target, 'Belum tahu? kosongkan')}
-    <label class="fl">Tenggat <small>(opsional)</small></label><input class="field" type="month" id="gDl" value="${g.deadline || ''}">
-    <div class="rowb">${S.goal ? `<button class="btn ghost sq" data-act="goalDel" style="color:var(--danger)" aria-label="Hapus target">${ic('trash')}</button>` : ''}<button class="btn primary grow" data-act="goalSave">Simpan</button></div>`);
+    <label class="fl" for="gName">Nama target</label><input class="field" id="gName" maxlength="30" value="${esc(g.name)}" placeholder="contoh: Lamaran">
+    <label class="fl" for="gTarget">Nominal target <small>(opsional)</small></label>${moneyInput('gTarget', g.target, 'Belum tahu? kosongkan')}
+    <label class="fl" for="gDl">Tenggat <small>(opsional)</small></label><input class="field" type="month" id="gDl" value="${g.deadline || ''}">
+    <div class="rowb">${S.goal ? `<button class="btn ghost sq del" data-act="goalDel" aria-label="Hapus target">${ic('trash')}</button>` : ''}<button class="btn primary grow" data-act="goalSave">Simpan</button></div>`);
 }
 
 /* ---------- aksi ---------- */
@@ -701,11 +744,11 @@ const A = {
   jatahSheet: () => {
     const p = S.periods.at(-1);
     openSheet(`<div class="sh-title">${follow() ? 'Jatah tiap gajian' : 'Jatah periode ini'}</div><div class="sh-sub">${follow() ? 'Dipakai saat gajian berikutnya: uang Cash + Bank di atas angka ini dipindah ke Tabungan. Sisa jatah sekarang tidak berubah.' : `Berlaku untuk periode mulai ${fdate(p.start)}. Periode berikutnya memakai angka ini sebagai awal.`}</div>
-      ${moneyInput('jV', p.jatah)}<div class="rowb"><button class="btn primary grow" data-act="jatahSave">Simpan</button></div>`);
+      <label class="fl" for="jV">Jatah</label>      ${moneyInput('jV', p.jatah)}<div class="rowb"><button class="btn primary grow" data-act="jatahSave">Simpan</button></div>`);
   },
   jatahSave: () => { const v = num($('#jV').value); if (!v) return toast('Isi jatah', 'warn'); S.periods.at(-1).jatah = v; save(); closeSheet(); render(); toast('Jatah diperbarui'); },
   paydaySheet: () => openSheet(`<div class="sh-title">Tanggal gajian</div><div class="sh-sub">Dipakai untuk menghitung sisa hari dan "aman dipakai per hari". Kalau tanggal gajian lebih dari jumlah hari di bulan itu, dipakai hari terakhir.</div>
-      ${paydaySelect('pdV')}<div class="rowb"><button class="btn primary grow" data-act="paydaySave">Simpan</button></div>`),
+      <label class="fl" for="pdV">Tanggal</label>      ${paydaySelect('pdV')}<div class="rowb"><button class="btn primary grow" data-act="paydaySave">Simpan</button></div>`),
   paydaySave: () => { S.settings.payday = +$('#pdV').value; save(); closeSheet(); render(); },
   newPeriod: () => periodSheet(today(), false, Date.now()),
   undoPeriod: () => {
@@ -753,6 +796,7 @@ const A = {
   },
   toggleFollow: () => { S.settings.follow = !follow(); save(); render(); },
   toggleGlass: () => { S.settings.glass = !S.settings.glass; save(); render(); },
+  setTheme: d => { S.settings.theme = d.k; save(); render(); },
   backupSheet: () => backupSheet(),
   doBackup: d => doBackup(d.mode),
   restore: () => $('#restoreIn').click(),
@@ -781,14 +825,19 @@ function catEditSheet2() {
   catEditSheet(t, keep.id);
   catDraft = keep;
   $('#cName').value = keep.name;
-  document.querySelectorAll('#cIcons .ic').forEach((el, i) => {
-    const k = ICON_CHOICES[i]; el.style.background = k === keep.icon ? keep.color : keep.color + '1a'; el.style.color = k === keep.icon ? '#fff' : keep.color;
+  document.querySelectorAll('#cIcons .cat').forEach(el => {
+    const on = el.dataset.k === keep.icon;
+    el.setAttribute('aria-pressed', on); el.firstElementChild.classList.toggle('sel', on);
   });
 }
 
 document.addEventListener('click', e => {
   const el = e.target.closest('[data-act]'); if (!el || el.disabled) return;
-  const f = A[el.dataset.act]; if (f) { e.preventDefault(); f(el.dataset, el); }
+  const f = A[el.dataset.act]; if (!f) return;
+  e.preventDefault();
+  const ds = { ...el.dataset };
+  if (!sheetOpen && !$('#dlg').classList.contains('on')) opener = ds;
+  f(el.dataset, el); refocus(ds);
 });
 document.addEventListener('input', e => {
   const el = e.target;
@@ -818,7 +867,13 @@ document.addEventListener('change', async e => {
   }
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Enter' && e.target.id === 'noteIn') { e.preventDefault(); commitTx(); }
+  if (e.key === 'Enter' && e.target.id === 'noteIn') { e.preventDefault(); commitTx(); return; }
+  const dlg = $('#dlg').classList.contains('on');
+  if (e.key === 'Escape' && (dlg || sheetOpen)) { e.preventDefault(); dlg ? closeDlg() : closeSheet(); refocus(); return; }
+  // Di laptop, nominal bisa diketik langsung.
+  if (dlg || !sheetOpen || !$('#amtV') || e.target.matches('input,select') || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (/^\d$/.test(e.key)) A.key({ k: e.key });
+  else if (e.key === 'Backspace') { e.preventDefault(); A.key({ k: 'del' }); }
 });
 
 render();
